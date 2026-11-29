@@ -2,7 +2,8 @@
 The one-time setup file, so the token and passphrase don't have to be typed
 on the Kindle. Copy it to koreader/onboarder-setup.txt over USB:
 
-    repo = owner/onboarder-data
+    repo = owner/project-data
+    folder = onboarder
     token = github_pat_...
     passphrase = your long passphrase
 

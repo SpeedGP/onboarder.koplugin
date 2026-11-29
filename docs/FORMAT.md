@@ -1,6 +1,7 @@
 > Copied from the Kindle crypto kit. Onboarder uses the same format with its own labels:
 > `onboarder/v1/check`, `onboarder/v1/pin`, `onboarder/v1/token`, `onboarder/v1/bundle`,
-> check text `onboarder key check`, keyinfo `format = "onboarder"`, keyinfo at the repo root.
+> check text `onboarder key check`, keyinfo `format = "onboarder"`. Files live under a folder
+> (default `onboarder/`): `onboarder/keyinfo.json` and `onboarder/items/<random>.json`.
 
 # Data format (version 1)
 

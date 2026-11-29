@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Decrypt Onboarder sync bundles on a computer.
 //
-//   git clone <your onboarder data repo> data-repo
-//   node tools/decrypt.mjs data-repo out
+//   git clone <your project data repo> data-repo
+//   node tools/decrypt.mjs data-repo/onboarder out
 //
-// Asks for the passphrase (or reads ONBOARDER_PASSPHRASE), checks it against
-// data-repo/keyinfo.json, then writes each items/*.json bundle to
+// Point it at Onboarder's folder in the data repo. Asks for the passphrase
+// (or reads ONBOARDER_PASSPHRASE), checks it against <folder>/keyinfo.json,
+// then writes each <folder>/items/*.json bundle to
 // out/<client>-<exported>/ as summary.md, data.json and ink/*.png.
 // Needs Node 20+. No packages.
 
@@ -62,7 +63,7 @@ function safeJoin(root, rel) {
 async function main() {
   const [repo, out = "onboarder-decrypted"] = process.argv.slice(2);
   if (!repo) {
-    console.error("usage: node tools/decrypt.mjs <data-repo-folder> [output-folder]");
+    console.error("usage: node tools/decrypt.mjs <data-repo>/onboarder [output-folder]");
     process.exit(2);
   }
   const keyinfo = JSON.parse(readFileSync(join(repo, "keyinfo.json"), "utf8"));

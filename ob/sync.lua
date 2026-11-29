@@ -6,15 +6,21 @@ Kindle crypto kit (crypto, b64, keys, pinpad, github, setupfile in ob/).
   master key wrapped with a 6-digit PIN, stored on the Kindle
   GitHub token stored sealed with the master key
   each Sync = one sealed bundle (summary.md, data.json, all PNGs) written to
-  items/<random>.json with the commit message "Add item"
+  <folder>/items/<random>.json with the commit message "Add item"
+
+Everything lives under one folder of the repo (default "onboarder/"), so a
+single private repo can hold every project's data side by side, e.g.
+inbox/ for Kindle Inbox and onboarder/ for this app. Each folder has its own
+keyinfo.json; use a different passphrase per app.
 
 One-time setup: copy koreader/onboarder-setup.txt to the Kindle over USB:
 
-    repo = owner/onboarder-data
+    repo = owner/project-data
+    folder = onboarder          (optional; this is the default)
     token = github_pat_...      (fine-grained, Contents read + write, this repo only)
     passphrase = four or five random words
 
-If the repo has no keyinfo.json yet, Onboarder creates it from the
+If the folder has no keyinfo.json yet, Onboarder creates it from the
 passphrase. The setup file is overwritten and deleted once it's used.
 Decrypt on a computer with tools/decrypt.mjs.
 ]]
@@ -46,7 +52,7 @@ local Sync = {
 
 local AAD_TOKEN = "onboarder/v1/token"
 local AAD_BUNDLE = "onboarder/v1/bundle"
-local KEYINFO = "keyinfo.json"
+local DEFAULT_FOLDER = "onboarder"
 local MAX_PIN_TRIES = 5
 local SETUP_FILE = DataStorage:getDataDir() .. "/" .. setupfile.NAME
 
@@ -89,6 +95,16 @@ local function httpRequest(req)
         return nil, tostring(status or code or "network unreachable")
     end
     return code, table.concat(sink)
+end
+
+local function folderOf(config)
+    local f = (config.folder or DEFAULT_FOLDER):gsub("^/+", ""):gsub("/+$", "")
+    return f
+end
+
+local function inFolder(config, path)
+    local f = folderOf(config)
+    return f == "" and path or (f .. "/" .. path)
 end
 
 local function githubFor(config, token)
@@ -232,14 +248,16 @@ local function setupWith(cfg, file_path, done)
     if not owner then return info("Setup: the repo should look like owner/name.") end
     if not cfg.token or cfg.token == "" then return info("Setup: the token is missing.") end
     if not cfg.passphrase or cfg.passphrase == "" then return info("Setup: the passphrase is missing.") end
-    local config = { owner = owner, repo = repo, branch = cfg.branch or "main" }
+    local folder = (cfg.folder or DEFAULT_FOLDER):gsub("^%s+", ""):gsub("%s+$", "")
+    if folder:find("%.%.") then return info("Setup: the folder name can't contain '..'.") end
+    local config = { owner = owner, repo = repo, branch = cfg.branch or "main", folder = folder }
     local token, passphrase = cfg.token, cfg.passphrase
     cfg.passphrase = nil
 
     NetworkMgr:runWhenOnline(function()
         local gh = githubFor(config, token)
         local w = busy("Contacting GitHub…")
-        local keyinfo, err = gh:readJSON(KEYINFO)
+        local keyinfo, err = gh:readJSON(inFolder(config, "keyinfo.json"))
         UIManager:close(w)
 
         if not keyinfo and err ~= "missing" then
@@ -255,15 +273,15 @@ local function setupWith(cfg, file_path, done)
                 return info("Couldn't check the passphrase (see crash.log).")
             end
             if not key then
-                if why == "format" then return info("keyinfo.json in that repo isn't an Onboarder keyinfo.") end
-                return info("That passphrase doesn't match this repo's keyinfo.json.")
+                if why == "format" then return info(inFolder(config, "keyinfo.json") .. " isn't an Onboarder keyinfo. Is the folder right?") end
+                return info("That passphrase doesn't match " .. inFolder(config, "keyinfo.json") .. ".")
             end
             return finishSetup(config, token, keyinfo, key, file_path, done)
         end
 
         -- New, empty repo: create keyinfo.json from the passphrase.
         UIManager:show(ConfirmBox:new{
-            text = config.owner .. "/" .. config.repo .. " has no keyinfo.json yet.\n\nCreate it from this passphrase? Keep the passphrase somewhere safe: without it the data can't be decrypted.",
+            text = config.owner .. "/" .. config.repo .. " has no " .. inFolder(config, "keyinfo.json") .. " yet.\n\nCreate it from this passphrase? Keep the passphrase somewhere safe: without it the data can't be decrypted.",
             ok_text = "Create",
             ok_callback = function()
                 local w2 = busy("Creating keys…\n(this takes a few seconds)")
@@ -273,7 +291,7 @@ local function setupWith(cfg, file_path, done)
                     logger.warn("Onboarder: createKeyInfo failed:", new_info)
                     return info("Couldn't create the keys (see crash.log).")
                 end
-                local put_ok, put_err = gh:put(KEYINFO, json.encode(new_info), "Add keyinfo")
+                local put_ok, put_err = gh:put(inFolder(config, "keyinfo.json"), json.encode(new_info), "Add keyinfo")
                 UIManager:close(w2)
                 if not put_ok then return info("Couldn't save keyinfo.json: " .. tostring(put_err)) end
                 finishSetup(config, token, new_info, key, file_path, done)
@@ -287,7 +305,8 @@ local function manualSetup(done)
     dialog = MultiInputDialog:new{
         title = "Set up Onboarder sync",
         fields = {
-            { description = "Repository", text = "", hint = "owner/onboarder-data" },
+            { description = "Repository", text = "", hint = "owner/project-data" },
+            { description = "Folder in the repo", text = DEFAULT_FOLDER },
             { description = "GitHub token (Contents read + write, this repo only)", text = "", hint = "github_pat_…" },
             { description = "Passphrase", text = "", text_type = "password" },
         },
@@ -296,7 +315,7 @@ local function manualSetup(done)
             { text = "Set up", callback = function()
                 local f = dialog:getFields()
                 UIManager:close(dialog)
-                setupWith({ repo = f[1], token = f[2], passphrase = f[3] }, nil, done)
+                setupWith({ repo = f[1], folder = f[2], token = f[3], passphrase = f[4] }, nil, done)
             end },
         }},
     }
@@ -358,7 +377,7 @@ local function upload(client)
         })
         local env = keys.seal(Sync.key, bundle, AAD_BUNDLE)
         local put_ok, put_err = githubFor(s.data.config, token):put(
-            "items/" .. randomName() .. ".json", json.encode(env), "Add item")
+            inFolder(s.data.config, "items/" .. randomName() .. ".json"), json.encode(env), "Add item")
         if not put_ok then error(put_err, 0) end
     end)
     UIManager:close(w)

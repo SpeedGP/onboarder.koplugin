@@ -61,8 +61,10 @@ E-ink only updates what the app tells it to. Onboarder uses:
 
 ## Encrypted sync
 
-**Sync** (footer) uploads an encrypted copy of the export to a private GitHub
-repo. The encryption is the Kindle crypto kit from Kindle Inbox: `ob/crypto`,
+**Sync** (footer) uploads an encrypted copy of the export to a folder
+(`onboarder/` by default) in a private GitHub repo. One private repo can hold
+every project's data, each app in its own folder with its own `keyinfo.json`
+(e.g. `inbox/` for Kindle Inbox, `onboarder/` for this). The encryption is the Kindle crypto kit from Kindle Inbox: `ob/crypto`,
 `b64`, `keys`, `pinpad`, `github` and `setupfile`. They're relabelled
 `onboarder/v1/...`, so Onboarder and Kindle Inbox data can never be mixed up.
 
@@ -70,34 +72,37 @@ repo. The encryption is the Kindle crypto kit from Kindle Inbox: `ob/crypto`,
 - **PIN:** the master key is kept on the Kindle wrapped with a 6-digit PIN.
   Five wrong PINs erase it, and then the passphrase unlocks again.
 - **GitHub token:** stored sealed with the master key.
-- **Each Sync:** creates one sealed bundle at `items/<random>.json` with the
+- **Each Sync:** creates one sealed bundle at `onboarder/items/<random>.json` with the
   commit message "Add item". The bundle holds summary.md, data.json and the PNGs.
 - **Sleep:** putting the Kindle to sleep forgets the unlocked key.
 
 ### Setup (once)
 
-1. Create a new **private** repo for the data. It can be empty.
+1. Use your private project-data repo (or create one; it can be empty).
 2. Make a fine-grained token with **Contents: Read and write**, limited to that
-   one repo.
+   one repo. Give Onboarder its own token rather than sharing one between apps,
+   so a lost Kindle can be cut off without touching the others.
 3. Copy `koreader/onboarder-setup.txt` to the Kindle over USB:
 
    ```
-   repo = owner/onboarder-data
+   repo = owner/project-data
+   folder = onboarder
    token = github_pat_...
    passphrase = four or five random words
    ```
 
-4. Tap **Sync**. If the repo has no `keyinfo.json` yet, Onboarder offers to
+4. Tap **Sync**. If the folder has no `keyinfo.json` yet, Onboarder offers to
    create it from the passphrase (this takes a few seconds). Choose a PIN.
    The setup file is then overwritten and deleted.
 
 Keep the passphrase somewhere safe. Without it the data can't be decrypted.
+Use a different passphrase for each app's folder.
 
 ### Decrypting on a computer
 
 ```
 git clone <data repo> data-repo
-node tools/decrypt.mjs data-repo out
+node tools/decrypt.mjs data-repo/onboarder out
 ```
 
 Needs Node 20+. It asks for the passphrase and writes each bundle to
