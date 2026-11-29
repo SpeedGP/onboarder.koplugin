@@ -20,6 +20,12 @@ require("ob/status")
 require("ob/widgets")
 require("ob/inkbox")
 require("ob/export")
+require("ob/b64")
+require("ob/crypto")
+require("ob/keys")
+require("ob/pinpad")
+require("ob/github")
+require("ob/setupfile")
 local Sync = require("ob/sync")
 require("ob/clientview")
 local ClientList = require("ob/clientlist")
@@ -57,7 +63,8 @@ function Onboarder:addToMainMenu(menu_items)
     }
 end
 
--- Forget the unlocked key whenever the Kindle sleeps.
+-- Forget the unlocked sync key whenever the Kindle sleeps. (The PIN pad
+-- closes itself on suspend; no decrypted data is ever shown on screen.)
 function Onboarder:onSuspend()
     Sync.lock()
 end

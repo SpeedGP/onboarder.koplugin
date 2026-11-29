@@ -25,7 +25,7 @@ time. They share KOReader's pen input.
   - half-filled = in progress
   - checked = done
 - **Header:** Pen, Eraser, Undo, and Refresh (a full flash refresh that clears ghosting).
-- **Footer:** Mark section done, the Saved time, Export, and Sync (once encryption is added).
+- **Footer:** Mark section done, the Saved time, Export and Sync.
 - **Repeating sections:** Printers, Switches, Servers and NAS have
   `‹ Printer 2 of 3 ›` and `+ Add printer`.
 - **Photo tags:** shown on each section, for example `ACME-PRN02`. Name your phone
@@ -59,23 +59,59 @@ E-ink only updates what the app tells it to. Onboarder uses:
   (used to redraw the diagram in Visio or draw.io)
 - `ink/*.png`: one image per handwritten box or page
 
-## Encrypted sync (not switched on yet)
+## Encrypted sync
 
-`ob/sync.lua` uploads an encrypted bundle to a private GitHub repo, using the
-encryption from kindleinbox.koplugin. The steps to switch it on are at the
-top of that file:
+**Sync** (footer) uploads an encrypted copy of the export to a private GitHub
+repo. The encryption is the Kindle crypto kit from Kindle Inbox: `ob/crypto`,
+`b64`, `keys`, `pinpad`, `github` and `setupfile`. They're relabelled
+`onboarder/v1/...`, so Onboarder and Kindle Inbox data can never be mixed up.
 
-1. Copy `crypto.lua`, `b64.lua`, `keys.lua` and `pinpad.lua` into `ob/`.
-2. Change their `ki/` requires to `ob/`.
-3. Change the labels to `onboarder/v1/...`.
-4. Add `koreader/onboarder-setup.json` with the repo, branch, token and passphrase.
-   The repo must already contain a `keyinfo.json` for that passphrase.
+- **Passphrase:** turned into the master key at setup and never stored.
+- **PIN:** the master key is kept on the Kindle wrapped with a 6-digit PIN.
+  Five wrong PINs erase it, and then the passphrase unlocks again.
+- **GitHub token:** stored sealed with the master key.
+- **Each Sync:** creates one sealed bundle at `items/<random>.json` with the
+  commit message "Add item". The bundle holds summary.md, data.json and the PNGs.
+- **Sleep:** putting the Kindle to sleep forgets the unlocked key.
 
-Notes:
+### Setup (once)
 
-- Local data on the Kindle is not encrypted. Only the upload is.
-- The app never stores passwords. Logins go in the runbook, and the app only
-  has "received" checkboxes for them.
+1. Create a new **private** repo for the data. It can be empty.
+2. Make a fine-grained token with **Contents: Read and write**, limited to that
+   one repo.
+3. Copy `koreader/onboarder-setup.txt` to the Kindle over USB:
+
+   ```
+   repo = owner/onboarder-data
+   token = github_pat_...
+   passphrase = four or five random words
+   ```
+
+4. Tap **Sync**. If the repo has no `keyinfo.json` yet, Onboarder offers to
+   create it from the passphrase (this takes a few seconds). Choose a PIN.
+   The setup file is then overwritten and deleted.
+
+Keep the passphrase somewhere safe. Without it the data can't be decrypted.
+
+### Decrypting on a computer
+
+```
+git clone <data repo> data-repo
+node tools/decrypt.mjs data-repo out
+```
+
+Needs Node 20+. It asks for the passphrase and writes each bundle to
+`out/<client>-<date>/`.
+
+### Limits
+
+- Data stored on the Kindle itself isn't encrypted; only the upload is.
+  The app never holds passwords: logins go in the runbook, and the app
+  only has "received" checkboxes for them.
+- A 6-digit PIN only stops someone who picks up the Kindle. Someone who
+  copies the folder off it over USB can try every PIN. The passphrase is
+  what protects GitHub, so make it long.
+- Client data in a GitHub repo: check this fits your MSP's data policies.
 
 ## Changing the checklist
 

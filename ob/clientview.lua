@@ -117,6 +117,12 @@ function ClientView:rebuildUI()
     self:refreshUI()
 end
 
+-- A full-screen widget must ask for its own refresh when it first shows,
+-- otherwise only the parts that later change appear (found on a real Kindle).
+function ClientView:onShow()
+    UIManager:setDirty(self, "full")
+end
+
 function ClientView:paintTo(bb, x, y)
     bb:paintRect(0, 0, self.sw, self.sh, UI.WHITE)
     InputContainer.paintTo(self, bb, x, y)
