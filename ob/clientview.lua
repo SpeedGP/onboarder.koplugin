@@ -315,7 +315,7 @@ function ClientView:navRow(cw, label, i, n, go, add_text, add, right_text)
         table.insert(row, CenterContainer:new{ dimen = Geom:new{ w = rw, h = UI.chip_h },
             TextWidget:new{ text = right_text, face = UI.face_small, bold = true, max_width = rw } })
     end
-    return row
+    return W.relayout(row) -- measured above, before the right-hand text was added
 end
 
 ---------------------------------------------------------------------------
@@ -431,7 +431,7 @@ function ClientView:buildForm(cw, avail)
         label = notes_label, lines = true, client = self.client, view = self }
     self.boxes[notes_key] = notes
     table.insert(vg, notes)
-    return vg
+    return W.relayout(vg) -- measured above, before the notes area was added
 end
 
 ---------------------------------------------------------------------------
@@ -466,16 +466,17 @@ function ClientView:buildDiagram(cw, avail)
             callback = function() self:setTool(self.tool == id and "pen" or id) end,
         }
     end
+    local inner_w = cw - 2 * gap - 2 * UI.border_thick -- inside the key box's padding and border
     local key_title = TextWidget:new{ text = "Key: tap a symbol, then tap the page to stamp it (or just draw it)",
-        face = UI.face_small, bold = true, max_width = cw - 2 * gap }
-    local legend = TextBoxWidget:new{ text = Symbols.legend, face = UI.face_label, width = cw - 2 * gap }
+        face = UI.face_small, bold = true, max_width = inner_w }
+    local legend = TextBoxWidget:new{ text = Symbols.legend, face = UI.face_label, width = inner_w }
     local key_box = FrameContainer:new{
         bordersize = UI.border_thick, color = UI.BLACK, radius = UI.radius, padding = gap, margin = 0,
         VerticalGroup:new{
             align = "left",
             key_title,
             VerticalSpan:new{ width = gap },
-            W.wrapRows(chips, cw - 2 * gap - 2 * UI.border_thick, floor(gap * 0.75)),
+            W.wrapRows(chips, inner_w, floor(gap * 0.75)),
             VerticalSpan:new{ width = gap },
             legend,
         },

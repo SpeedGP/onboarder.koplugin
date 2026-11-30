@@ -124,6 +124,18 @@ Edit `ob/checklist.lua`. The field types are described at the top of that
 file. The Hardening phase has placeholder script rows; replace them with the
 HSSW script names.
 
+## Testing
+
+```
+pip install lupa
+python3 spec/run.py
+```
+
+This runs the client list and every tab of every phase through KOReader's
+real layout and gesture code (fetched on first run), with text and the
+screen buffer stubbed. It simulates pen strokes, taps, the eraser, undo,
+diagram stamps and export, and fails on anything drawn off-screen.
+
 ## Data on the Kindle
 
 ```

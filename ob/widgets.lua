@@ -151,6 +151,18 @@ end
 W.Chip = Chip
 
 ---------------------------------------------------------------------------
+-- KOReader's Horizontal/VerticalGroup cache child positions the first time
+-- they're measured. Call this after adding children to a group that was
+-- already measured, or painting crashes on the new children.
+---------------------------------------------------------------------------
+function W.relayout(group)
+    if group.resetLayout then group:resetLayout() end
+    group._size = nil
+    group._offsets = nil
+    return group
+end
+
+---------------------------------------------------------------------------
 -- Lay a list of widgets into wrapping rows no wider than max_w.
 ---------------------------------------------------------------------------
 function W.wrapRows(widgets, max_w, gap)

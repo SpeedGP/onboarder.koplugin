@@ -140,6 +140,7 @@ function ClientList:build()
     table.insert(vg, TextWidget:new{ text = "Hold a client to delete it (it goes to onboarder/trash).",
         face = UI.face_label, fgcolor = UI.LABEL })
 
+    W.relayout(vg) -- it was measured above, before the client rows were added
     self[1] = FrameContainer:new{ bordersize = 0, padding = M, margin = 0, background = UI.WHITE, vg }
 end
 
