@@ -1,0 +1,914 @@
+{
+ "_help": "Field types: ink (handwritten box), choice (tap one option), check (checkbox), mark (tap to cycle done / not applicable / problem), header, help. w = share of the row: 1, 1/2, 1/3, 1/4, 2/3, 3/4. Never change an existing id: saved answers are keyed by it. Section keys: tag = photo tag prefix; repeat = name of a repeating item (\"+ Add closet\"); kind = form (default), diagram or notes.",
+ "id": "walkthrough",
+ "title": "Walkthrough",
+ "icon": "walkthrough",
+ "sections": [
+  {
+   "id": "overview",
+   "title": "Overview",
+   "fields": [
+    {
+     "type": "header",
+     "label": "Counts"
+    },
+    {
+     "id": "users",
+     "type": "ink",
+     "label": "Users",
+     "w": "1/4"
+    },
+    {
+     "id": "computers",
+     "type": "ink",
+     "label": "Computers",
+     "w": "1/4"
+    },
+    {
+     "id": "printers",
+     "type": "ink",
+     "label": "Printers",
+     "w": "1/4"
+    },
+    {
+     "id": "phones",
+     "type": "ink",
+     "label": "Phones",
+     "w": "1/4"
+    },
+    {
+     "type": "header",
+     "label": "Site"
+    },
+    {
+     "id": "contact",
+     "type": "ink",
+     "label": "Main contact",
+     "w": "1/2"
+    },
+    {
+     "id": "contact_phone",
+     "type": "ink",
+     "label": "Contact phone / email",
+     "w": "1/2"
+    },
+    {
+     "type": "header",
+     "label": "EMR / practice software"
+    },
+    {
+     "id": "emr",
+     "type": "ink",
+     "label": "EMR provider",
+     "w": "1/2"
+    },
+    {
+     "id": "emr_support",
+     "type": "ink",
+     "label": "Vendor support contact",
+     "w": "1/2"
+    },
+    {
+     "type": "header",
+     "label": "Phone system"
+    },
+    {
+     "id": "phone_type",
+     "type": "choice",
+     "label": "Type",
+     "options": [
+      "Hosted VoIP",
+      "On-site PBX",
+      "Teams / softphone",
+      "Analog lines"
+     ]
+    },
+    {
+     "id": "phone_provider",
+     "type": "ink",
+     "label": "Provider",
+     "w": "1/2"
+    },
+    {
+     "id": "phone_vlan",
+     "type": "ink",
+     "label": "Voice VLAN tag",
+     "w": "1/4"
+    },
+    {
+     "id": "phone_model",
+     "type": "ink",
+     "label": "Phone model",
+     "w": "1/4"
+    }
+   ]
+  },
+  {
+   "id": "modem",
+   "title": "Modem / ISP",
+   "tag": "MDM",
+   "fields": [
+    {
+     "type": "header",
+     "label": "Primary connection"
+    },
+    {
+     "id": "p_type",
+     "type": "choice",
+     "label": "Connection type",
+     "options": [
+      "Fiber",
+      "Cable",
+      "DSL",
+      "5G / LTE",
+      "Satellite",
+      "Other"
+     ]
+    },
+    {
+     "id": "p_provider",
+     "type": "ink",
+     "label": "Provider",
+     "w": "1/2"
+    },
+    {
+     "id": "p_account",
+     "type": "ink",
+     "label": "Account #",
+     "w": "1/2"
+    },
+    {
+     "id": "p_support",
+     "type": "ink",
+     "label": "Support phone",
+     "w": "1/3"
+    },
+    {
+     "id": "p_static",
+     "type": "ink",
+     "label": "Static IPs / gateway",
+     "w": "1/3"
+    },
+    {
+     "id": "p_modem",
+     "type": "ink",
+     "label": "Modem make / model",
+     "w": "1/3"
+    },
+    {
+     "type": "header",
+     "label": "Backup connection"
+    },
+    {
+     "id": "b_type",
+     "type": "choice",
+     "label": "Connection type",
+     "options": [
+      "Fiber",
+      "Cable",
+      "DSL",
+      "5G / LTE",
+      "Satellite",
+      "Other"
+     ]
+    },
+    {
+     "id": "b_provider",
+     "type": "ink",
+     "label": "Provider",
+     "w": "1/2"
+    },
+    {
+     "id": "b_account",
+     "type": "ink",
+     "label": "Account #",
+     "w": "1/2"
+    },
+    {
+     "id": "b_support",
+     "type": "ink",
+     "label": "Support phone",
+     "w": "1/3"
+    },
+    {
+     "id": "b_static",
+     "type": "ink",
+     "label": "Static IPs / gateway",
+     "w": "1/3"
+    },
+    {
+     "id": "b_modem",
+     "type": "ink",
+     "label": "Modem make / model",
+     "w": "1/3"
+    },
+    {
+     "id": "failover",
+     "type": "choice",
+     "label": "How does it fail over?",
+     "options": [
+      "Firewall dual WAN",
+      "SD-WAN",
+      "Cellular router",
+      "Manual swap",
+      "No backup"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "firewall",
+   "title": "Firewall",
+   "tag": "FW",
+   "fields": [
+    {
+     "id": "model",
+     "type": "ink",
+     "label": "Make / model",
+     "w": "1/2"
+    },
+    {
+     "id": "serial",
+     "type": "ink",
+     "label": "Serial / asset tag",
+     "w": "1/2"
+    },
+    {
+     "id": "lan_ip",
+     "type": "ink",
+     "label": "LAN IP",
+     "w": "1/3"
+    },
+    {
+     "id": "wan_ip",
+     "type": "ink",
+     "label": "WAN IP(s)",
+     "w": "1/3"
+    },
+    {
+     "id": "firmware",
+     "type": "ink",
+     "label": "Firmware",
+     "w": "1/3"
+    },
+    {
+     "id": "mgmt",
+     "type": "choice",
+     "label": "Managed from",
+     "options": [
+      "Cloud portal",
+      "Local only",
+      "Unknown"
+     ]
+    },
+    {
+     "id": "vpn",
+     "type": "choice",
+     "label": "VPN in use?",
+     "options": [
+      "Yes",
+      "No",
+      "Unknown"
+     ]
+    },
+    {
+     "id": "forwards",
+     "type": "ink",
+     "label": "Port forwards / open services",
+     "w": 1
+    },
+    {
+     "id": "admin_ok",
+     "type": "check",
+     "label": "Admin access confirmed",
+     "w": "1/2"
+    },
+    {
+     "id": "licensed",
+     "type": "check",
+     "label": "Subscription / license current",
+     "w": "1/2"
+    }
+   ]
+  },
+  {
+   "id": "switches",
+   "title": "Switches",
+   "tag": "SW",
+   "repeat": "Switch",
+   "fields": [
+    {
+     "id": "location",
+     "type": "ink",
+     "label": "Location / closet",
+     "w": "1/2"
+    },
+    {
+     "id": "model",
+     "type": "ink",
+     "label": "Make / model",
+     "w": "1/2"
+    },
+    {
+     "id": "managed",
+     "type": "choice",
+     "label": "Type",
+     "options": [
+      "Managed",
+      "Unmanaged",
+      "Unknown"
+     ]
+    },
+    {
+     "id": "ports",
+     "type": "ink",
+     "label": "Ports",
+     "w": "1/4"
+    },
+    {
+     "id": "ip",
+     "type": "ink",
+     "label": "IP",
+     "w": "1/4"
+    },
+    {
+     "id": "serial",
+     "type": "ink",
+     "label": "Serial / asset tag",
+     "w": "1/2"
+    }
+   ]
+  },
+  {
+   "id": "wifi",
+   "title": "Wi-Fi",
+   "tag": "AP",
+   "fields": [
+    {
+     "id": "ap_count",
+     "type": "ink",
+     "label": "AP count",
+     "w": "1/4"
+    },
+    {
+     "id": "brand",
+     "type": "ink",
+     "label": "Brand / controller",
+     "w": "3/4"
+    },
+    {
+     "id": "ssids",
+     "type": "ink",
+     "label": "SSIDs",
+     "w": 1
+    },
+    {
+     "id": "guest",
+     "type": "choice",
+     "label": "Guest network",
+     "options": [
+      "Yes, isolated",
+      "Yes, not isolated",
+      "No guest"
+     ]
+    },
+    {
+     "id": "problems",
+     "type": "ink",
+     "label": "Coverage problems",
+     "w": 1
+    }
+   ]
+  },
+  {
+   "id": "vlans",
+   "title": "VLANs",
+   "fields": [
+    {
+     "id": "id1",
+     "type": "ink",
+     "label": "VLAN ID",
+     "w": "1/4"
+    },
+    {
+     "id": "name1",
+     "type": "ink",
+     "label": "Name / purpose",
+     "w": "1/4"
+    },
+    {
+     "id": "subnet1",
+     "type": "ink",
+     "label": "Subnet / gateway",
+     "w": "1/2"
+    },
+    {
+     "id": "id2",
+     "type": "ink",
+     "label": "VLAN ID",
+     "w": "1/4"
+    },
+    {
+     "id": "name2",
+     "type": "ink",
+     "label": "Name / purpose",
+     "w": "1/4"
+    },
+    {
+     "id": "subnet2",
+     "type": "ink",
+     "label": "Subnet / gateway",
+     "w": "1/2"
+    },
+    {
+     "id": "id3",
+     "type": "ink",
+     "label": "VLAN ID",
+     "w": "1/4"
+    },
+    {
+     "id": "name3",
+     "type": "ink",
+     "label": "Name / purpose",
+     "w": "1/4"
+    },
+    {
+     "id": "subnet3",
+     "type": "ink",
+     "label": "Subnet / gateway",
+     "w": "1/2"
+    },
+    {
+     "id": "id4",
+     "type": "ink",
+     "label": "VLAN ID",
+     "w": "1/4"
+    },
+    {
+     "id": "name4",
+     "type": "ink",
+     "label": "Name / purpose",
+     "w": "1/4"
+    },
+    {
+     "id": "subnet4",
+     "type": "ink",
+     "label": "Subnet / gateway",
+     "w": "1/2"
+    },
+    {
+     "id": "id5",
+     "type": "ink",
+     "label": "VLAN ID",
+     "w": "1/4"
+    },
+    {
+     "id": "name5",
+     "type": "ink",
+     "label": "Name / purpose",
+     "w": "1/4"
+    },
+    {
+     "id": "subnet5",
+     "type": "ink",
+     "label": "Subnet / gateway",
+     "w": "1/2"
+    },
+    {
+     "id": "id6",
+     "type": "ink",
+     "label": "VLAN ID",
+     "w": "1/4"
+    },
+    {
+     "id": "name6",
+     "type": "ink",
+     "label": "Name / purpose",
+     "w": "1/4"
+    },
+    {
+     "id": "subnet6",
+     "type": "ink",
+     "label": "Subnet / gateway",
+     "w": "1/2"
+    }
+   ]
+  },
+  {
+   "id": "servers",
+   "title": "Servers",
+   "tag": "SRV",
+   "repeat": "Server",
+   "fields": [
+    {
+     "id": "name",
+     "type": "ink",
+     "label": "Name",
+     "w": "1/3"
+    },
+    {
+     "id": "role",
+     "type": "ink",
+     "label": "Role(s)",
+     "w": "2/3"
+    },
+    {
+     "id": "kind",
+     "type": "choice",
+     "label": "Type",
+     "options": [
+      "Physical",
+      "VM",
+      "Host",
+      "Cloud"
+     ]
+    },
+    {
+     "id": "os",
+     "type": "ink",
+     "label": "OS",
+     "w": "1/2"
+    },
+    {
+     "id": "model",
+     "type": "ink",
+     "label": "Make / model",
+     "w": "1/2"
+    },
+    {
+     "id": "serial",
+     "type": "ink",
+     "label": "Serial / asset tag",
+     "w": "1/2"
+    },
+    {
+     "id": "ip",
+     "type": "ink",
+     "label": "IP",
+     "w": "1/2"
+    }
+   ]
+  },
+  {
+   "id": "backup",
+   "title": "Backup",
+   "tag": "BKP",
+   "fields": [
+    {
+     "id": "model",
+     "type": "ink",
+     "label": "Appliance make / model",
+     "w": "1/2"
+    },
+    {
+     "id": "location",
+     "type": "ink",
+     "label": "Location",
+     "w": "1/2"
+    },
+    {
+     "id": "covers",
+     "type": "ink",
+     "label": "What it backs up",
+     "w": 1
+    },
+    {
+     "id": "offsite",
+     "type": "ink",
+     "label": "Offsite / cloud copy",
+     "w": "1/2"
+    },
+    {
+     "id": "retention",
+     "type": "ink",
+     "label": "Retention",
+     "w": "1/2"
+    },
+    {
+     "id": "last_test",
+     "type": "ink",
+     "label": "Last restore test",
+     "w": "1/2"
+    },
+    {
+     "id": "managed_by",
+     "type": "ink",
+     "label": "Managed by",
+     "w": "1/2"
+    },
+    {
+     "id": "serial",
+     "type": "ink",
+     "label": "Serial / asset tag",
+     "w": "1/2"
+    }
+   ]
+  },
+  {
+   "id": "nas",
+   "title": "NAS",
+   "tag": "NAS",
+   "repeat": "NAS",
+   "fields": [
+    {
+     "id": "model",
+     "type": "ink",
+     "label": "Make / model",
+     "w": "1/2"
+    },
+    {
+     "id": "ip",
+     "type": "ink",
+     "label": "IP",
+     "w": "1/2"
+    },
+    {
+     "id": "capacity",
+     "type": "ink",
+     "label": "Capacity / free",
+     "w": "1/2"
+    },
+    {
+     "id": "serial",
+     "type": "ink",
+     "label": "Serial / asset tag",
+     "w": "1/2"
+    },
+    {
+     "id": "contents",
+     "type": "ink",
+     "label": "What's on it",
+     "w": 1
+    }
+   ]
+  },
+  {
+   "id": "closets",
+   "title": "Closets",
+   "tag": "CL",
+   "repeat": "Closet",
+   "fields": [
+    {
+     "id": "name",
+     "type": "ink",
+     "label": "Closet name / location",
+     "w": "1/2"
+    },
+    {
+     "id": "access",
+     "type": "ink",
+     "label": "Who has access / key",
+     "w": "1/2"
+    },
+    {
+     "id": "contents",
+     "type": "ink",
+     "label": "What's in it (rack, switches, patch panels)",
+     "w": 1
+    },
+    {
+     "id": "cooling",
+     "type": "choice",
+     "label": "Cooling / ventilation",
+     "options": [
+      "Good",
+      "Warm",
+      "Poor"
+     ]
+    },
+    {
+     "id": "labeled",
+     "type": "check",
+     "label": "Patch panel labeled",
+     "w": "1/2"
+    },
+    {
+     "id": "photo",
+     "type": "check",
+     "label": "Rack photo taken",
+     "w": "1/2"
+    }
+   ]
+  },
+  {
+   "id": "ups",
+   "title": "UPS",
+   "tag": "UPS",
+   "repeat": "UPS",
+   "fields": [
+    {
+     "id": "closet",
+     "type": "ink",
+     "label": "Which closet",
+     "w": "1/2"
+    },
+    {
+     "id": "model",
+     "type": "ink",
+     "label": "Make / model",
+     "w": "1/2"
+    },
+    {
+     "id": "battery",
+     "type": "ink",
+     "label": "Runtime / battery age",
+     "w": "1/2"
+    },
+    {
+     "id": "serial",
+     "type": "ink",
+     "label": "Serial / asset tag",
+     "w": "1/2"
+    },
+    {
+     "id": "load",
+     "type": "ink",
+     "label": "What's plugged in",
+     "w": 1
+    },
+    {
+     "id": "network",
+     "type": "choice",
+     "label": "Network card / monitoring",
+     "options": [
+      "Yes",
+      "No",
+      "Unknown"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "printers",
+   "title": "Printers",
+   "tag": "PRN",
+   "repeat": "Printer",
+   "fields": [
+    {
+     "id": "location",
+     "type": "ink",
+     "label": "Location",
+     "w": "1/3"
+    },
+    {
+     "id": "model",
+     "type": "ink",
+     "label": "Make / model",
+     "w": "1/3"
+    },
+    {
+     "id": "ip",
+     "type": "ink",
+     "label": "IP address",
+     "w": "1/3"
+    },
+    {
+     "id": "serial",
+     "type": "ink",
+     "label": "Serial number",
+     "w": "1/3"
+    },
+    {
+     "id": "asset",
+     "type": "ink",
+     "label": "Asset tag",
+     "w": "1/3"
+    },
+    {
+     "id": "lease_asset",
+     "type": "ink",
+     "label": "Lease asset tag",
+     "w": "1/3"
+    },
+    {
+     "id": "connection",
+     "type": "choice",
+     "label": "Connection",
+     "options": [
+      "Network",
+      "USB",
+      "Wi-Fi"
+     ]
+    },
+    {
+     "id": "found_via",
+     "type": "choice",
+     "label": "Found IP via",
+     "options": [
+      "Front panel",
+      "Config page",
+      "Sticker",
+      "DHCP lease",
+      "PC ports"
+     ]
+    },
+    {
+     "id": "scan_to",
+     "type": "ink",
+     "label": "Scan to",
+     "w": "1/2"
+    },
+    {
+     "id": "lease_vendor",
+     "type": "ink",
+     "label": "Lease vendor / phone",
+     "w": "1/2"
+    },
+    {
+     "type": "help",
+     "label": "Where to find the IP at the printer: (1) Front panel: Settings / Setup > Network > TCP/IP, or the Wi-Fi / Ethernet status screen. (2) Print a network configuration page (Reports menu, or hold the Info / Wireless button). (3) Stickers from the old IT company or copier vendor. (4) Firewall DHCP leases: match the name or MAC. (5) A PC that prints to it: Printer properties > Ports. (6) Copier lease vendor's service sticker."
+    }
+   ]
+  },
+  {
+   "id": "oldit",
+   "title": "Old IT",
+   "fields": [
+    {
+     "id": "company",
+     "type": "ink",
+     "label": "Company",
+     "w": "1/2"
+    },
+    {
+     "id": "contact",
+     "type": "ink",
+     "label": "Contact name",
+     "w": "1/2"
+    },
+    {
+     "id": "contact_info",
+     "type": "ink",
+     "label": "Phone / email",
+     "w": 1
+    },
+    {
+     "type": "header",
+     "label": "Remote access tools seen"
+    },
+    {
+     "id": "ra_screenconnect",
+     "type": "check",
+     "label": "ScreenConnect",
+     "w": "1/4"
+    },
+    {
+     "id": "ra_teamviewer",
+     "type": "check",
+     "label": "TeamViewer",
+     "w": "1/4"
+    },
+    {
+     "id": "ra_anydesk",
+     "type": "check",
+     "label": "AnyDesk",
+     "w": "1/4"
+    },
+    {
+     "id": "ra_splashtop",
+     "type": "check",
+     "label": "Splashtop",
+     "w": "1/4"
+    },
+    {
+     "id": "ra_rmm",
+     "type": "check",
+     "label": "Their RMM agent",
+     "w": "1/2"
+    },
+    {
+     "id": "ra_other",
+     "type": "ink",
+     "label": "Other",
+     "w": "1/2"
+    },
+    {
+     "id": "admins",
+     "type": "ink",
+     "label": "Known admin accounts",
+     "w": 1
+    },
+    {
+     "id": "handover",
+     "type": "choice",
+     "label": "Handover docs / passwords promised?",
+     "options": [
+      "Yes",
+      "No",
+      "Asked, waiting"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "diagram",
+   "title": "Diagram",
+   "kind": "diagram"
+  },
+  {
+   "id": "notes",
+   "title": "Notes",
+   "kind": "notes"
+  }
+ ]
+}

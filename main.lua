@@ -1,11 +1,14 @@
 --[[
 Onboarder: client walkthrough and onboarding checklist for KOReader.
 
-Open it from the top menu (Tools > Onboarder), or assign "Open Onboarder"
-to a gesture in Settings > Taps and gestures > Gesture manager.
+Open it from its icon in the top menu bar, from Tools > Onboarder, or assign
+"Open Onboarder" to a gesture in Settings > Taps and gestures > Gesture manager.
 ]]
+local DataStorage = require("datastorage")
 local Dispatcher = require("dispatcher")
+local Event = require("ui/event")
 local UIManager = require("ui/uimanager")
+local lfs = require("libs/libkoreader-lfs")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local _ = require("gettext")
 
@@ -28,6 +31,7 @@ require("ob/keys")
 require("ob/pinpad")
 require("ob/github")
 require("ob/setupfile")
+local Topbar = require("ob/topbar")
 local Sync = require("ob/sync")
 require("ob/clientview")
 local ClientList = require("ob/clientlist")
@@ -51,17 +55,45 @@ function Onboarder:onDispatcherRegisterActions()
     })
 end
 
+local topbar_done = false
+
+-- Once per KOReader run (there is one plugin instance per file browser / book).
+local function setupTopbar(plugin_dir)
+    if topbar_done then return end
+    topbar_done = true
+    pcall(function()
+        Topbar.installIcon(lfs, plugin_dir, DataStorage:getDataDir(), lfs.currentdir and lfs.currentdir())
+    end)
+    local open = function() UIManager:sendEvent(Event:new("OnboarderOpen")) end
+    for _, mod in ipairs({ "apps/filemanager/filemanagermenu", "apps/reader/modules/readermenu" }) do
+        local ok, class = pcall(require, mod)
+        if ok then pcall(Topbar.patch, class, open) end
+    end
+end
+
 function Onboarder:init()
     UI.plugin_dir = self.path or pluginDir()
     self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
+    setupTopbar(UI.plugin_dir)
 end
 
 function Onboarder:addToMainMenu(menu_items)
     menu_items.onboarder = {
         text = _("Onboarder"),
         sorting_hint = "tools",
-        callback = function() self:onOnboarderOpen() end,
+        sub_item_table = {
+            { text = _("Open Onboarder"), callback = function() self:onOnboarderOpen() end },
+            {
+                text = _("Icon in the top menu bar"),
+                checked_func = function() return Topbar.enabled() end,
+                callback = function()
+                    G_reader_settings:saveSetting(Topbar.SETTING, not Topbar.enabled())
+                    UIManager:show(require("ui/widget/infomessage"):new{
+                        text = _("Takes effect the next time the top menu opens."), timeout = 3 })
+                end,
+            },
+        },
     }
 end
 

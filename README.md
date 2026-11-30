@@ -17,6 +17,18 @@ and pen input have not run on a Kindle yet. See "Test first" below.
 Use Onboarder and other pen plugins (Ink Away, pencil.koplugin) one at a
 time. They share KOReader's pen input.
 
+## Screen
+
+- **Hide tabs** (header) hides the phase and section tabs, on every page,
+  to give the writing area more room. The header still shows where you are.
+- **Long sections** are split into pages ("‹ Page 1 of 3 ›"), each with its
+  own notes area.
+- **Progress circles:** empty = not started, half = in progress, filled =
+  done. Squares are checkboxes and marks.
+- **Icons:** each phase has its own icon. Onboarder also adds an icon to
+  KOReader's top menu bar, which opens it in one tap (turn it off in
+  Tools > Onboarder).
+
 ## Pen and palm
 
 On KOReader 2026.07+ with a pen (Kindle Scribe), Onboarder reads the pen
@@ -27,6 +39,11 @@ moment the pen touches:
   stroke, and it resumes if the pen comes back.
 - Palms are ignored, and once the pen has been used, fingers no longer
   write in boxes. Fingers and the pen still tap buttons and tabs.
+- Finger and palm taps are ignored while the pen is in use (for about a
+  second after the pen was last near the screen). **Pen only** (header)
+  ignores fingers entirely; the pen still taps everything.
+- Touches nothing in Onboarder handles are swallowed, so a palm can't reach
+  the screens underneath.
 - The pen's eraser end erases.
 
 Pen/palm classification is `ob/stylus.lua`, from
@@ -151,11 +168,27 @@ Needs Node 20+. It asks for the passphrase and writes each bundle to
   what protects GitHub, so make it long.
 - Client data in a GitHub repo: check this fits your MSP's data policies.
 
-## Changing the checklist
+## Changing the checklists
 
-Edit `ob/checklist.lua`. The field types are described at the top of that
-file. The Hardening phase has placeholder script rows; replace them with the
-HSSW script names.
+Each phase is a JSON file in `checklists/` (`walkthrough.json`,
+`onboarding.json`, `hardening.json`; `index.json` sets their order). To
+change one, copy it to `koreader/onboarder/checklists/` on the Kindle and
+edit the copy: it's used instead of the built-in file and survives plugin
+updates. If your copy has a mistake, Onboarder uses the built-in one and
+says why on the start screen.
+
+- **Field types:** `ink` (handwritten box), `choice` (tap one option), `check`
+  (checkbox), `mark` (tap to cycle done ✓ / not applicable – / problem !),
+  `header`, `help`. A `detail` adds smaller text under a check or mark.
+- **Widths:** `w` is the share of the row: `1`, `"1/2"`, `"1/3"`, `"1/4"`,
+  `"2/3"`, `"3/4"`.
+- **Sections:** `tag` sets the photo tag prefix, `repeat` names a repeating item
+  ("+ Add closet"), and `kind` is `form`, `diagram` or `notes`.
+- **Never change an existing `id`:** saved answers are stored under it.
+
+The `hardening.json` in this repo is a short generic example. Keep your own
+hardening checklist private (for example in your private data repo) and copy
+it to `koreader/onboarder/checklists/hardening.json` on the Kindle.
 
 ## Testing
 

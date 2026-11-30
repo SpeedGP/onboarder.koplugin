@@ -1,0 +1,224 @@
+{
+ "_help": "Field types: ink (handwritten box), choice (tap one option), check (checkbox), mark (tap to cycle done / not applicable / problem), header, help. w = share of the row: 1, 1/2, 1/3, 1/4, 2/3, 3/4. Never change an existing id: saved answers are keyed by it. Section keys: tag = photo tag prefix; repeat = name of a repeating item (\"+ Add closet\"); kind = form (default), diagram or notes.",
+ "_note": "Generic example. Put your own hardening checklist in koreader/onboarder/checklists/hardening.json on the Kindle; it replaces this one.",
+ "id": "hardening",
+ "title": "Hardening",
+ "icon": "hardening",
+ "sections": [
+  {
+   "id": "accounts",
+   "title": "Accounts",
+   "fields": [
+    {
+     "type": "help",
+     "label": "Example checklist. Replace it with your own (see the README)."
+    },
+    {
+     "id": "mfa",
+     "type": "mark",
+     "label": "MFA for every user",
+     "w": 1,
+     "detail": "Conditional Access requiring MFA; exclusions justified."
+    },
+    {
+     "id": "admins",
+     "type": "mark",
+     "label": "Separate admin accounts",
+     "w": 1,
+     "detail": "No day-to-day use of admin accounts."
+    },
+    {
+     "id": "stale",
+     "type": "mark",
+     "label": "Stale accounts disabled",
+     "w": 1,
+     "detail": "No sign-in in 90+ days."
+    },
+    {
+     "id": "legacy_auth",
+     "type": "mark",
+     "label": "Legacy authentication blocked",
+     "w": 1
+    },
+    {
+     "id": "local_admin",
+     "type": "mark",
+     "label": "Unique local admin passwords",
+     "w": 1,
+     "detail": "For example Windows LAPS."
+    }
+   ]
+  },
+  {
+   "id": "endpoints",
+   "title": "Endpoints",
+   "fields": [
+    {
+     "id": "agents",
+     "type": "mark",
+     "label": "Management and security agents on every device",
+     "w": 1
+    },
+    {
+     "id": "patching",
+     "type": "mark",
+     "label": "Patches current",
+     "w": 1,
+     "detail": "No paused updates."
+    },
+    {
+     "id": "os_support",
+     "type": "mark",
+     "label": "Supported OS versions only",
+     "w": 1
+    },
+    {
+     "id": "encryption",
+     "type": "mark",
+     "label": "Disk encryption on, recovery keys stored",
+     "w": 1
+    }
+   ]
+  },
+  {
+   "id": "network",
+   "title": "Network",
+   "fields": [
+    {
+     "type": "header",
+     "label": "Firewall"
+    },
+    {
+     "id": "fw_firmware",
+     "type": "mark",
+     "label": "Firmware current",
+     "w": 1
+    },
+    {
+     "id": "fw_wan_mgmt",
+     "type": "mark",
+     "label": "No management from the WAN",
+     "w": 1
+    },
+    {
+     "id": "fw_vpn_mfa",
+     "type": "mark",
+     "label": "VPN requires MFA",
+     "w": 1
+    },
+    {
+     "id": "fw_rules",
+     "type": "mark",
+     "label": "Stale rules removed",
+     "w": 1
+    },
+    {
+     "id": "fw_services",
+     "type": "mark",
+     "label": "Security services on",
+     "w": 1
+    },
+    {
+     "id": "fw_logging",
+     "type": "mark",
+     "label": "Logs kept off the device",
+     "w": 1
+    },
+    {
+     "type": "header",
+     "label": "Switching and Wi-Fi"
+    },
+    {
+     "id": "vlans",
+     "type": "mark",
+     "label": "Guest, IoT and voice separated",
+     "w": 1
+    },
+    {
+     "id": "loop",
+     "type": "mark",
+     "label": "Loop protection on",
+     "w": 1
+    },
+    {
+     "id": "dhcp",
+     "type": "mark",
+     "label": "No rogue DHCP servers",
+     "w": 1
+    },
+    {
+     "id": "wifi_sec",
+     "type": "mark",
+     "label": "WPA2/WPA3, keys rotated",
+     "w": 1
+    },
+    {
+     "id": "guest_iso",
+     "type": "mark",
+     "label": "Guest isolation",
+     "w": 1
+    },
+    {
+     "id": "admin_pw",
+     "type": "mark",
+     "label": "Device admin passwords changed",
+     "w": 1
+    },
+    {
+     "id": "backups_cfg",
+     "type": "mark",
+     "label": "Config backups scheduled",
+     "w": 1
+    }
+   ]
+  },
+  {
+   "id": "backups",
+   "title": "Backups",
+   "fields": [
+    {
+     "id": "coverage",
+     "type": "mark",
+     "label": "Every server and critical PC backed up",
+     "w": 1
+    },
+    {
+     "id": "offsite",
+     "type": "mark",
+     "label": "Offsite or immutable copy",
+     "w": 1
+    },
+    {
+     "id": "restore",
+     "type": "mark",
+     "label": "Test restore done",
+     "w": 1
+    }
+   ]
+  },
+  {
+   "id": "signoff",
+   "title": "Sign-off",
+   "fields": [
+    {
+     "id": "docs",
+     "type": "mark",
+     "label": "Documentation complete",
+     "w": 1
+    },
+    {
+     "id": "exceptions",
+     "type": "mark",
+     "label": "Exceptions recorded",
+     "w": 1
+    },
+    {
+     "id": "signoff",
+     "type": "ink",
+     "label": "Client sign-off",
+     "w": 1
+    }
+   ]
+  }
+ ]
+}

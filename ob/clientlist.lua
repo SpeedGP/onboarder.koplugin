@@ -14,6 +14,7 @@ local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local LineWidget = require("ui/widget/linewidget")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
+local TextBoxWidget = require("ui/widget/textboxwidget")
 local TextWidget = require("ui/widget/textwidget")
 local UIManager = require("ui/uimanager")
 local VerticalGroup = require("ui/widget/verticalgroup")
@@ -31,6 +32,7 @@ local floor, max = math.floor, math.max
 
 local ClientList = InputContainer:extend{
     covers_fullscreen = true,
+    stop_events_propagation = true, -- unhandled touches never reach what's underneath
 }
 
 function ClientList:init()
@@ -92,6 +94,11 @@ function ClientList:build()
     }
     table.insert(vg, actions)
     table.insert(vg, VerticalSpan:new{ width = gap * 2 })
+    -- problems with edited checklist files (the built-in copy is used instead)
+    for _, warning in ipairs(Checklist.warnings) do
+        table.insert(vg, TextBoxWidget:new{ text = "Checklist: " .. warning, face = UI.face_small, width = cw })
+        table.insert(vg, VerticalSpan:new{ width = gap })
+    end
 
     local clients = Store.listClients()
     local row_h = floor(UI.chip_h * 1.6)

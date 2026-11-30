@@ -24,7 +24,8 @@ end
 package.preload["ffi"] = function() return stubAll({ cdef = function() end }) end
 package.preload["dbg"] = function() return stubAll() end
 package.preload["depgraph"] = function() return stubAll() end
-package.preload["ui/time"] = function() return { s = function(x) return x end, now = function() return 0 end } end
+TEST_clock = 100 -- seconds; tests move it forward
+package.preload["ui/time"] = function() return { s = function(x) return x end, now = function() return TEST_clock end } end
 package.preload["ui/bidi"] = function() return stubAll({ mirroredUILayout = function() return false end }) end
 package.preload["util"] = function() return { arrayReverse = function(t) local n = #t for i = 1, n // 2 do t[i], t[n - i + 1] = t[n - i + 1], t[i] end end } end
 package.preload["logger"] = function() return stubAll({ warn = function(...) print("WARN", ...) end }) end

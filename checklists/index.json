@@ -1,0 +1,8 @@
+{
+ "_help": "Phases in order. Each is <id>.json here, or your edited copy in koreader/onboarder/checklists/<id>.json, which wins.",
+ "phases": [
+  "walkthrough",
+  "onboarding",
+  "hardening"
+ ]
+}

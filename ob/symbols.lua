@@ -73,11 +73,28 @@ local list = {
     } },
 }
 
+-- Phase icons (not part of the diagram key). A phase's "icon" in its JSON names one.
+local phase_icons = {
+    { id = "walkthrough", label = "Walkthrough", paths = {          -- clipboard
+        rect(9, 7, 22, 28), rect(15, 4, 10, 6),
+        { 14, 16, 26, 16 }, { 14, 22, 26, 22 }, { 14, 28, 22, 28 },
+    } },
+    { id = "onboarding", label = "Onboarding", paths = {            -- download into a tray
+        { 20, 5, 20, 24 }, { 13, 17, 20, 24, 27, 17 },
+        { 7, 24, 7, 33, 33, 33, 33, 24 },
+    } },
+    { id = "hardening", label = "Hardening", paths = {              -- shield with a check
+        { 20, 4, 33, 9, 33, 19, 30, 27, 20, 35, 10, 27, 7, 19, 7, 9, 20, 4 },
+        { 14, 19, 19, 24, 27, 14 },
+    } },
+}
+
 local byId = {}
 for _, s in ipairs(list) do byId[s.id] = s end
+for _, s in ipairs(phase_icons) do byId["phase:" .. s.id] = s end
 
 return {
     list = list,
     byId = byId,
-    legend = "Solid line = Ethernet   ·   Dashed = Wireless   ·   Thick = WAN / ISP   ·   Dashed box = VLAN (write the number)",
+    legend = "Tap a symbol, then the page.   Solid = Ethernet · Dashed = wireless · Thick = WAN · Dashed box = VLAN (write #)",
 }

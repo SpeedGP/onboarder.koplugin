@@ -53,6 +53,7 @@ local function chips(view, text)
   return find(view, function(t) return getmetatable(t) and t.text == text and t.ges_events and t.ges_events.TapChip end)
 end
 local function tapChip(view, text)
+  TEST_clock = TEST_clock + 2 -- a finger tap, well after any pen activity
   local c = chips(view, text)[1]
   assert(c, "chip not found: " .. text)
   assert(c.dimen.x and c.dimen.y, "chip not painted: " .. text)
@@ -60,6 +61,7 @@ local function tapChip(view, text)
   paint(view)
 end
 local function tapSymbol(view, text)
+  TEST_clock = TEST_clock + 2
   local c = find(view, function(t) return getmetatable(t) and t.text == text and t.icon and t.icon.sym end)[1]
   assert(c, "symbol chip not found: " .. text)
   assert(ges(view, "tap", c.dimen.x + c.dimen.w // 2, c.dimen.y + c.dimen.h // 2), "tap not handled: " .. text)
@@ -74,6 +76,7 @@ local function onScreen(view, label)
   end
 end
 local function strokeIn(view, box)
+  TEST_clock = TEST_clock + 2
   local d = box.dimen
   local x0, y0 = d.x + d.w * 0.2, d.y + d.h * 0.5
   ges(view, "touch", x0, y0)
@@ -375,5 +378,129 @@ local pads = #TEST_pinpads
 plugin:onOnboarderOpen()
 assert(#TEST_pinpads == pads + 1 and plugin.list == nil, "reopening didn't ask for the PIN")
 print("PIN on open, lock on sleep OK")
+
+
+-- 12. Checklists from JSON, your edited copies, and validation
+UIM:close(UIM:top() or {})
+Store.setKey(TESTKEY)
+local Checklist = require("ob/checklist")
+assert(#Checklist.phases == 3 and Checklist.byPhase.hardening and #Checklist.byPhase.hardening.sections >= 3, "built-in JSON not loaded")
+local marks = 0
+for _, sec in ipairs(Checklist.byPhase.hardening.sections) do for _, f in ipairs(sec.fields or {}) do if f.type == "mark" then marks = marks + 1 end end end
+assert(marks >= 10, "example hardening items missing: " .. marks)
+assert(Checklist.byPhase.walkthrough.byId.closets.repeat_label == "Closet" and Checklist.byPhase.walkthrough.byId.ups, "closets/ups not split")
+local json = require("json")
+Store.mkdirp(Checklist.user_dir)
+local uf = io.open(Checklist.user_dir .. "/onboarding.json", "w"); uf:write("{ not json"); uf:close()
+Checklist.load()
+assert(#Checklist.warnings == 1 and Checklist.byPhase.onboarding.source == "built-in", "broken copy not rejected")
+local mine = json.decode(io.open(Checklist.builtin_dir .. "/onboarding.json"):read("*a"))
+table.insert(mine.sections[1].fields, { id = "extra", type = "check", label = "My extra item" })
+uf = io.open(Checklist.user_dir .. "/onboarding.json", "w"); uf:write(json.encode(mine)); uf:close()
+Checklist.load()
+assert(#Checklist.warnings == 0 and Checklist.byPhase.onboarding.source == "yours", "your copy not used")
+mine.sections[1].fields[2].id = mine.sections[1].fields[3].id -- duplicate id
+uf = io.open(Checklist.user_dir .. "/onboarding.json", "w"); uf:write(json.encode(mine)); uf:close()
+Checklist.load()
+assert(#Checklist.warnings == 1 and Checklist.warnings[1]:find("used twice"), "duplicate id not caught")
+os.remove(Checklist.user_dir .. "/onboarding.json")
+-- your own hardening checklist replaces the example: here a long one, for paging
+local long = { id = "hardening", title = "Hardening", icon = "hardening", sections = {
+  { id = "h0", title = "0 Before", fields = { { id = "scope", type = "mark", label = "Get a written scope", detail = "Who approves changes.\nCheck: names and phone numbers." } } },
+  { id = "h9", title = "9 Network", fields = {} } } }
+for k = 1, 40 do
+  table.insert(long.sections[2].fields, { id = "n" .. k, type = "mark", label = "Network item " .. k,
+    detail = "A longer explanation of what to look at for item " .. k .. ", wrapping onto a second line on the Kindle.\nCheck: the firewall." })
+end
+uf = io.open(Checklist.user_dir .. "/hardening.json", "w"); uf:write(json.encode(long)); uf:close()
+Checklist.load()
+assert(Checklist.byPhase.hardening.source == "yours" and #Checklist.byPhase.hardening.sections == 2, "own hardening file not used")
+print("JSON checklists OK")
+
+-- 13. Hardening marks, long-section paging, hide tabs, diagram room, closets, palm
+local v3 = ClientView:new{ client = Store.openClient(c.slug) }; UIM:show(v3); paint(v3)
+c = v3.client
+v3:setPhase("hardening"); v3:setTab("h0"); paint(v3)
+local hk = "hardening.h0.scope"
+local seen = {}
+for _ = 1, 4 do tapChip(v3, "Get a written scope"); seen[#seen + 1] = tostring(c:get(hk)) end
+assert(table.concat(seen, ",") == "done,na,problem,nil", "mark cycle wrong: " .. table.concat(seen, ","))
+v3:setTab("h9"); paint(v3); onScreen(v3, "hardening/h9")
+local nav = chips(v3, "›")
+assert(v3.fpage and v3.fpage["hardening.h9"] == 1 and #nav > 0, "long section not paged")
+local pages_label = find(v3, function(t) return type(t.text) == "string" and t.text:match("^Page 1 of %d+$") end)[1]
+assert(pages_label, "no page counter on a long section")
+tapChip(v3, "›"); assert(v3.fpage["hardening.h9"] == 2, "next page failed"); onScreen(v3, "hardening/h9 p2")
+assert(v3.boxes["hardening.h9.__notes.p2"], "page 2 has no notes area of its own")
+-- every tab of every phase fits on screen, tabs shown and hidden
+for _, hide in ipairs({ false, true }) do
+  G_reader_settings:saveSetting("onboarder_hide_tabs", hide)
+  for _, ph in ipairs(Checklist.phases) do
+    v3:setPhase(ph.id)
+    for _, sec in ipairs(ph.sections) do v3:setTab(sec.id); v3:rebuildUI(); paint(v3); onScreen(v3, ph.id .. "/" .. sec.id) end
+  end
+end
+-- diagram: plenty of room, more with tabs hidden
+v3:setPhase("walkthrough"); v3:setTab("diagram")
+local function canvasH() v3:rebuildUI(); paint(v3); for k, b in pairs(v3.boxes) do if k:match("diagram") then return b.dimen.h end end end
+G_reader_settings:saveSetting("onboarder_hide_tabs", false); local with_tabs = canvasH()
+tapChip(v3, "Hide tabs"); assert(G_reader_settings:isTrue("onboarder_hide_tabs"), "hide tabs didn't toggle")
+local hidden = canvasH()
+assert(#find(v3, function(t) return t.text == "Overview" and t.ges_events end) == 0, "tabs still shown")
+assert(with_tabs > Screen:getHeight() * 0.45 and hidden > with_tabs, ("diagram too small: %d / %d"):format(with_tabs, hidden))
+tapChip(v3, "Show tabs")
+-- closets repeat
+v3:setTab("closets"); paint(v3)
+tapChip(v3, "+ Add closet"); assert(c:instances("walkthrough.closets") == 2, "add closet failed")
+-- palm: finger taps are ignored while the pen is near, and always in Pen only mode
+v3:setPhase("onboarding"); v3:setTab("accounts"); paint(v3)
+local function fingerTap(text)
+  local ch = chips(v3, text)[1]
+  ges(v3, "tap", ch.dimen.x + 5, ch.dimen.y + 5); paint(v3)
+end
+local acct = "onboarding.accounts.acct1"
+local before1 = c:get(acct)
+inp.stylus_callback(inp, { slot = 0, id = -1, x = 10, y = 10, tool = 1 })   -- pen hovering nearby
+fingerTap("AD admin created")
+assert(c:get(acct) == before1, "palm tap went through while the pen was near")
+TEST_clock = TEST_clock + 2
+fingerTap("AD admin created")
+assert(c:get(acct) ~= before1, "finger tap ignored long after the pen")
+tapChip(v3, "Pen only"); assert(G_reader_settings:isTrue("onboarder_pen_only"))
+local before2 = c:get(acct)
+TEST_clock = TEST_clock + 10
+fingerTap("AD admin created")
+assert(c:get(acct) == before2, "finger tap went through in Pen only mode")
+-- ...but the pen can still tap it
+local ch = chips(v3, "AD admin created")[1]
+assert(inp.stylus_callback(inp, { slot = 0, id = 21, x = ch.dimen.x + 5, y = ch.dimen.y + 5, tool = 1 }) == false)
+inp.stylus_callback(inp, { slot = 0, id = -1, x = ch.dimen.x + 5, y = ch.dimen.y + 5, tool = 1 })
+ges(v3, "tap", ch.dimen.x + 5, ch.dimen.y + 5); paint(v3)
+assert(c:get(acct) ~= before2, "pen tap on a button was blocked in Pen only mode")
+G_reader_settings:saveSetting("onboarder_pen_only", false)
+-- Kaseya apps listed
+v3:setTab("datto"); paint(v3)
+for _, name in ipairs({ "Datto Backup (BCDR / endpoint)", "RocketCyber (SOC agent)", "INKY (email protection)", "Spanning (M365 backup)" }) do
+  assert(chips(v3, name)[1], "missing onboarding item: " .. name)
+end
+-- export includes marks
+local files = require("ob/export").files(c)
+assert(files["summary.md"]:find("Get a written scope", 1, true), "hardening not in export")
+UIM:close(v3)
+os.remove(Checklist.user_dir .. "/hardening.json")
+Checklist.load()
+print("marks, paging, hide tabs, diagram, closets, palm OK")
+
+-- 14. Top menu bar icon
+local Topbar = require("ob/topbar")
+local tabs = { { icon = "a" }, { icon = "main" } }
+assert(Topbar.insertTab(tabs, function() end) and tabs[2].icon == Topbar.ICON and not Topbar.insertTab(tabs, function() end), "tab insert wrong")
+local FakeMenu = { setUpdateItemTable = function(self) self.tab_item_table = { { icon = "x" }, { icon = "main" } } end }
+assert(Topbar.patch(FakeMenu, function() end) and not Topbar.patch(FakeMenu, function() end))
+local m = setmetatable({}, { __index = FakeMenu }); m:setUpdateItemTable()
+assert(#m.tab_item_table == 3 and m.tab_item_table[2].icon == Topbar.ICON, "menu not patched")
+local icon_dir = TEST_DATA .. "/icondir"
+assert(Topbar.installIcon(lfs, PLUGIN, icon_dir, nil) == 1 and io.open(icon_dir .. "/icons/onboarder.tab.svg"), "icon not installed")
+print("top menu icon OK")
 
 print(("ALL PASSED: %d paints, %d refresh requests (%d flashing)"):format(steps, #UIM.dirty, fulls))

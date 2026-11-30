@@ -19,6 +19,7 @@ On a reader without the hook nothing changes: ink comes from gestures as before.
 ]]
 local Device = require("device")
 local UIManager = require("ui/uimanager")
+local time = require("ui/time")
 
 local Stylus = require("ob/stylus")
 
@@ -28,6 +29,8 @@ local Pen = {}
 Pen.__index = Pen
 
 local SEEN_KEY = "onboarder_pen_seen"
+local PEN_NEAR_S = 1.0  -- fingers are ignored this long after any pen or palm frame
+local UI_TAP_S = 0.6    -- a pen tap on a button is let through this long after it lifts
 
 function Pen.available()
     local inp = Device.input
@@ -95,12 +98,24 @@ function Pen:finish()
     self.mode_was_ink = nil
 end
 
+-- Should a finger/palm gesture be dropped right now? While the pen is near
+-- (or always, with pen_only), yes, except the gestures of the pen's own taps
+-- on buttons.
+function Pen:rejectFinger(pen_only)
+    if self.ui_contact then return false end
+    local now = time.now()
+    if self.ui_release and now - self.ui_release < time.s(UI_TAP_S) then return false end
+    if pen_only and Pen.available() and Pen.seen() then return true end
+    return self.last_pen ~= nil and now - self.last_pen < time.s(PEN_NEAR_S)
+end
+
 function Pen:onSlot(input, slot)
     if not slot then return false end
     local facts = Stylus.facts(input, self.learned_slot, Device.isAndroid and Device:isAndroid())
     local role = Stylus.classify(slot, facts)
 
     if role == Stylus.ROLE_TOUCH then return false end -- a finger: buttons as usual
+    self.last_pen = time.now()                         -- pen (or palm) about: fingers wait
     if role == Stylus.ROLE_PALM then
         forgetContact(input, slot.slot or 0)
         return true                                     -- never draws, never taps
@@ -112,7 +127,10 @@ function Pen:onSlot(input, slot)
     -- A pen contact that landed on a button belongs to the gesture detector until it lifts.
     if self.ui_contact then
         local step = Stylus.step(self.state, role == Stylus.ROLE_PEN_OUT and -1 or slot.id)
-        if step == "up" then self.ui_contact = nil end
+        if step == "up" then
+            self.ui_contact = nil
+            self.ui_release = time.now()
+        end
         return false
     end
 

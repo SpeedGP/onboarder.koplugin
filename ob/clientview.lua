@@ -43,6 +43,7 @@ local ClientView = InputContainer:extend{
     client = nil,
     on_close = nil,
     covers_fullscreen = true,
+    stop_events_propagation = true, -- unhandled touches never reach what's underneath
 }
 
 function ClientView:init()
@@ -143,6 +144,16 @@ function ClientView:boxAt(x, y)
     return nil
 end
 
+-- Palm rejection for taps: while the pen is in use (and always in "Pen only"
+-- mode) finger and palm gestures are dropped; the pen still taps buttons.
+-- Anything not handled is swallowed so it never reaches the screens below.
+function ClientView:handleEvent(event)
+    if event.handler == "onGesture" and self.pen and self.pen:rejectFinger(self.pen_only) then
+        return true
+    end
+    return InputContainer.handleEvent(self, event)
+end
+
 function ClientView:paintTo(bb, x, y)
     bb:paintRect(0, 0, self.sw, self.sh, UI.WHITE)
     InputContainer.paintTo(self, bb, x, y)
@@ -156,81 +167,104 @@ function ClientView:freeBoxes()
     self.boxes = {}
 end
 
+local HIDE_TABS_KEY, PEN_ONLY_KEY = "onboarder_hide_tabs", "onboarder_pen_only"
+
+local function setting(key)
+    return G_reader_settings ~= nil and G_reader_settings:isTrue(key)
+end
+
+local function toggleSetting(key)
+    if G_reader_settings then G_reader_settings:saveSetting(key, not setting(key)) end
+end
+
 function ClientView:build()
     self:freeBoxes()
     self.active_box = nil
+    self.hide_tabs = setting(HIDE_TABS_KEY)
+    self.pen_only = setting(PEN_ONLY_KEY)
     local M = UI.margin
     local cw = self.sw - 2 * M
     local gap = UI.gap
 
-    local header = self:buildHeader(cw)
-    local rule = LineWidget:new{ dimen = Geom:new{ w = cw, h = UI.border_thick }, background = UI.BLACK }
-    local phases = self:buildPhases(cw)
-    local tabs = self:buildTabs(cw)
-    local tab_rule = LineWidget:new{ dimen = Geom:new{ w = cw, h = UI.border_thick }, background = UI.BLACK }
+    local parts = {}
+    local function add(w)
+        if #parts > 0 then table.insert(parts, VerticalSpan:new{ width = gap }) end
+        table.insert(parts, w)
+    end
+    add(self:buildHeader(cw))
+    add(LineWidget:new{ dimen = Geom:new{ w = cw, h = UI.border_thick }, background = UI.BLACK })
+    if not self.hide_tabs then
+        add(self:buildPhases(cw))
+        add(self:buildTabs(cw))
+        add(LineWidget:new{ dimen = Geom:new{ w = cw, h = UI.border_thick }, background = UI.BLACK })
+    end
     local footer = self:buildFooter(cw)
-
-    local used = header:getSize().h + rule:getSize().h + phases:getSize().h + tabs:getSize().h
-        + tab_rule:getSize().h + footer:getSize().h + 7 * gap
-    local avail = self.sh - 2 * M - used
+    local used = 0
+    for _, w in ipairs(parts) do used = used + w:getSize().h end
+    local avail = self.sh - 2 * M - used - footer:getSize().h - 2 * gap
 
     local sec = self:section()
     self.cur_status = Status.section(self.client, self:phase(), sec)
-    local content
     if sec.kind == "diagram" then
-        content = self:buildDiagram(cw, avail)
+        add(self:buildDiagram(cw, avail))
     elseif sec.kind == "notes" then
-        content = self:buildNotesPage(cw, avail)
+        add(self:buildNotesPage(cw, avail))
     else
-        content = self:buildForm(cw, avail)
+        add(self:buildForm(cw, avail))
     end
-
-    local vg = VerticalGroup:new{
-        align = "left",
-        header,
-        VerticalSpan:new{ width = gap },
-        rule,
-        VerticalSpan:new{ width = gap },
-        phases,
-        VerticalSpan:new{ width = gap },
-        tabs,
-        VerticalSpan:new{ width = 0 },
-        tab_rule,
-        VerticalSpan:new{ width = gap },
-        content,
-        VerticalSpan:new{ width = gap },
-        footer,
-    }
+    add(footer)
+    local vg = VerticalGroup:new{ align = "left" }
+    for _, w in ipairs(parts) do table.insert(vg, w) end
     self[1] = FrameContainer:new{ bordersize = 0, padding = M, margin = 0, background = UI.WHITE, vg }
 end
 
 function ClientView:buildHeader(cw)
     local gap = UI.gap
     local back = W.Chip:new{ text = "‹ Clients", callback = function() self:onClose() end }
-    local tools = HorizontalGroup:new{
-        align = "center",
-        W.Chip:new{ text = "Pen", selected = self.tool == "pen", callback = function() self:setTool("pen") end },
-        HorizontalSpan:new{ width = gap },
-        W.Chip:new{ text = "Eraser", selected = self.tool == "eraser", callback = function() self:setTool("eraser") end },
-        HorizontalSpan:new{ width = gap },
-        W.Chip:new{ text = "Undo", callback = function() self:undo() end },
-        HorizontalSpan:new{ width = gap },
-        W.Chip:new{ text = "Refresh", callback = function() UIManager:setDirty(self, "full") end },
-    }
+    local tools = HorizontalGroup:new{ align = "center" }
+    local function tool(chip)
+        if #tools > 0 then table.insert(tools, HorizontalSpan:new{ width = gap }) end
+        table.insert(tools, chip)
+    end
+    tool(W.Chip:new{ text = "Pen", selected = self.tool == "pen", callback = function() self:setTool("pen") end })
+    tool(W.Chip:new{ text = "Eraser", selected = self.tool == "eraser", callback = function() self:setTool("eraser") end })
+    tool(W.Chip:new{ text = "Undo", callback = function() self:undo() end })
+    tool(W.Chip:new{ text = "Refresh", callback = function() UIManager:setDirty(self, "full") end })
+    tool(W.Chip:new{ text = self.hide_tabs and "Show tabs" or "Hide tabs", selected = self.hide_tabs,
+        callback = function() toggleSetting(HIDE_TABS_KEY); self:rebuildFlash() end })
+    if Pen.available() then
+        tool(W.Chip:new{ text = "Pen only", selected = self.pen_only,
+            callback = function() toggleSetting(PEN_ONLY_KEY); self:rebuildUI() end })
+    end
+    local phase, sec = self:phase(), self:section()
+    local subtitle = phase.title .. "  ·  " .. (self.client.data.code or "")
+    if self.hide_tabs then subtitle = phase.title .. "  ·  " .. sec.title end
+    local function titleBlock(w)
+        return VerticalGroup:new{
+            align = "center",
+            TextWidget:new{ text = self.client.data.name or "", face = UI.face_title, bold = true, max_width = w },
+            TextWidget:new{ text = subtitle, face = UI.face_small, fgcolor = UI.LABEL, max_width = w },
+        }
+    end
     local center_w = cw - back:getSize().w - tools:getSize().w - 2 * gap
-    local phase = self:phase()
-    local title = VerticalGroup:new{
-        align = "center",
-        TextWidget:new{ text = self.client.data.name or "", face = UI.face_title, bold = true, max_width = center_w },
-        TextWidget:new{ text = phase.title .. "  ·  " .. (self.client.data.code or ""),
-            face = UI.face_small, fgcolor = UI.LABEL, max_width = center_w },
-    }
-    local h = max(UI.chip_h, title:getSize().h)
+    if center_w < floor(cw / 4) then
+        -- narrow screen: tools on their own row
+        local tw = cw - back:getSize().w - gap
+        local title = titleBlock(tw)
+        return VerticalGroup:new{
+            align = "right",
+            HorizontalGroup:new{ align = "center", back, HorizontalSpan:new{ width = gap },
+                CenterContainer:new{ dimen = Geom:new{ w = tw, h = max(UI.chip_h, title:getSize().h) }, title } },
+            VerticalSpan:new{ width = gap },
+            tools,
+        }
+    end
+    local title = titleBlock(center_w)
     return HorizontalGroup:new{
         align = "center",
         back,
         HorizontalSpan:new{ width = gap },
-        CenterContainer:new{ dimen = Geom:new{ w = center_w, h = h }, title },
+        CenterContainer:new{ dimen = Geom:new{ w = center_w, h = max(UI.chip_h, title:getSize().h) }, title },
         HorizontalSpan:new{ width = gap },
         tools,
     }
@@ -244,11 +278,15 @@ function ClientView:buildPhases(cw)
     local cur = self:phase()
     for i, p in ipairs(Checklist.phases) do
         if i > 1 then table.insert(row, HorizontalSpan:new{ width = gap }) end
+        local icons = { W.StatusIcon:new{ size = UI.icon, state = Status.phase(self.client, p) } }
+        if p.icon and Symbols.byId["phase:" .. p.icon] then
+            table.insert(icons, 1, W.SymbolIcon:new{ size = floor(UI.chip_h * 0.8), sym = "phase:" .. p.icon })
+        end
         table.insert(row, W.Chip:new{
             text = p.title,
-            icon = W.StatusIcon:new{ size = UI.icon, state = Status.phase(self.client, p) },
+            icon = W.IconRow:new{ icons = icons, gap = floor(gap * 0.75) },
             width = w,
-            height = floor(UI.chip_h * 1.15),
+            height = floor(UI.chip_h * 1.2),
             selected = p.id == cur.id,
             bordersize = UI.border_thick,
             callback = function() self:setPhase(p.id) end,
@@ -279,7 +317,7 @@ function ClientView:buildFooter(cw)
     local done = self.client:isDone(base)
     local done_chip = W.Chip:new{
         text = done and "Section marked done" or "Mark section done",
-        icon = W.StatusIcon:new{ size = UI.icon, state = done and "done" or "none" },
+        icon = W.StatusIcon:new{ size = UI.icon, shape = "square", state = done and "done" or "none" },
         callback = function()
             self.client:setDone(base, not done)
             self:rebuildUI()
@@ -341,9 +379,13 @@ end
 ---------------------------------------------------------------------------
 -- Form sections
 ---------------------------------------------------------------------------
-function ClientView:fieldWidget(f, sk, fw)
+local MARK_STATE = { done = "done", na = "na", problem = "problem" }
+
+-- measure_only: build it to learn its height, without registering a writing box.
+function ClientView:fieldWidget(f, sk, fw, measure_only)
     local key = f.id and Status.fieldKey(sk, f)
     if f.type == "ink" then
+        if measure_only then return nil, UI.field_h end
         local box = InkBox:new{ key = key, width = fw, height = UI.field_h, label = f.label,
             client = self.client, view = self }
         self.boxes[key] = box
@@ -361,25 +403,40 @@ function ClientView:fieldWidget(f, sk, fw)
                 end,
             }
         end
-        local label = TextWidget:new{ text = f.label, face = UI.face_label, fgcolor = UI.LABEL }
+        local label = TextWidget:new{ text = f.label, face = UI.face_label, fgcolor = UI.LABEL, max_width = fw }
         return VerticalGroup:new{ align = "left", label, VerticalSpan:new{ width = floor(UI.gap / 2) },
             W.wrapRows(chips, fw, floor(UI.gap * 0.75)) }
     elseif f.type == "check" then
         local on = self.client:get(key) == true
         return W.Chip:new{
             text = f.label,
-            icon = W.StatusIcon:new{ size = floor(UI.icon * 1.25), state = on and "done" or "none" },
+            detail = f.detail,
+            multiline = true,
+            icon = W.StatusIcon:new{ size = floor(UI.icon * 1.25), shape = "square", state = on and "done" or "none" },
             width = fw,
-            align = "left",
             height = floor(UI.chip_h * 1.1),
             callback = function()
                 self.client:set(key, (not on) or nil)
                 self:rebuildUI()
             end,
         }
+    elseif f.type == "mark" then
+        local cur = self.client:get(key)
+        return W.Chip:new{
+            text = f.label,
+            detail = f.detail,
+            multiline = true,
+            icon = W.StatusIcon:new{ size = floor(UI.icon * 1.25), shape = "square", state = MARK_STATE[cur] or "none" },
+            width = fw,
+            height = floor(UI.chip_h * 1.1),
+            callback = function()
+                self.client:set(key, Status.nextMark(cur))
+                self:rebuildUI()
+            end,
+        }
     elseif f.type == "header" then
         return VerticalGroup:new{ align = "left", VerticalSpan:new{ width = floor(UI.gap / 2) },
-            TextWidget:new{ text = f.label, face = UI.face_chip, bold = true } }
+            TextWidget:new{ text = f.label, face = UI.face_chip, bold = true, max_width = fw } }
     elseif f.type == "help" then
         return FrameContainer:new{
             bordersize = UI.border, color = UI.BLACK, background = UI.SHADE, radius = UI.radius,
@@ -387,6 +444,24 @@ function ClientView:fieldWidget(f, sk, fw)
             TextBoxWidget:new{ text = f.label, face = UI.face_help, width = fw - 2 * UI.gap - 2 * UI.border },
         }
     end
+end
+
+-- Fields grouped into rows by their width share.
+local function formRows(fields)
+    local rows, row, share = {}, nil, 0
+    for _, f in ipairs(fields) do
+        local w = f.w or 1
+        if row and share + w > 1.001 then rows[#rows + 1] = row; row, share = nil, 0 end
+        row = row or {}
+        row[#row + 1] = f
+        share = share + w
+    end
+    if row then rows[#rows + 1] = row end
+    return rows
+end
+
+local function fieldWidth(f, cw, gap)
+    return floor((f.w or 1) * (cw + gap)) - gap
 end
 
 function ClientView:buildForm(cw, avail)
@@ -417,41 +492,62 @@ function ClientView:buildForm(cw, avail)
         table.insert(vg, VerticalSpan:new{ width = gap })
     end
 
-    -- Lay fields into rows by their width share.
-    local row, row_share = nil, 0
-    local function flush()
-        if row then
-            table.insert(vg, row)
-            table.insert(vg, VerticalSpan:new{ width = gap })
+    -- Measure every row, then split into pages that fit above a notes area.
+    local rows = formRows(sec.fields)
+    local heights = {}
+    for i, row in ipairs(rows) do
+        local h = 0
+        for _, f in ipairs(row) do
+            local wdg, fixed = self:fieldWidget(f, sk, fieldWidth(f, cw, gap), true)
+            h = max(h, fixed or (wdg and wdg:getSize().h) or 0)
         end
-        row, row_share = nil, 0
+        heights[i] = h
     end
-    for _, f in ipairs(sec.fields) do
-        local share = f.w or 1
-        if row and row_share + share > 1.001 then flush() end
-        local fw = floor(share * (cw + gap)) - gap
-        local wdg = self:fieldWidget(f, sk, fw)
-        if wdg then
-            if not row then
-                row = HorizontalGroup:new{ align = "top" }
-            else
-                table.insert(row, HorizontalSpan:new{ width = gap })
+    local notes_min = UI.line_h * 3
+    local function paginate(limit)
+        local pages, cur, used = {}, {}, 0
+        for i, h in ipairs(heights) do
+            if #cur > 0 and used + h > limit then
+                pages[#pages + 1] = cur
+                cur, used = {}, 0
             end
-            table.insert(row, wdg)
-            row_share = row_share + share
+            cur[#cur + 1] = i
+            used = used + h + gap
         end
+        if #cur > 0 then pages[#pages + 1] = cur end
+        return pages
     end
-    flush()
+    local limit = avail - vg:getSize().h - notes_min - gap
+    local pages = paginate(limit)
+    if #pages > 1 then pages = paginate(limit - UI.chip_h - gap) end
 
-    local notes_label = "Notes"
-    local remaining = avail - vg:getSize().h
-    local min_h = UI.line_h * 3
-    local notes_key = Status.notesKey(sk)
-    local notes = InkBox:new{ key = notes_key, width = cw, height = max(min_h, remaining),
-        label = notes_label, lines = true, client = self.client, view = self }
+    local fkey = sk
+    self.fpage = self.fpage or {}
+    local fp = max(1, min(self.fpage[fkey] or 1, #pages))
+    self.fpage[fkey] = fp
+    if #pages > 1 then
+        table.insert(vg, self:navRow(cw, string.format("Page %d of %d", fp, #pages), fp, #pages,
+            function(i) self.fpage[fkey] = i; self:rebuildFlash() end))
+        table.insert(vg, VerticalSpan:new{ width = gap })
+    end
+
+    for _, ri in ipairs(pages[fp] or {}) do
+        local row = HorizontalGroup:new{ align = "top" }
+        for j, f in ipairs(rows[ri]) do
+            if j > 1 then table.insert(row, HorizontalSpan:new{ width = gap }) end
+            table.insert(row, self:fieldWidget(f, sk, fieldWidth(f, cw, gap)))
+        end
+        table.insert(vg, row)
+        table.insert(vg, VerticalSpan:new{ width = gap })
+    end
+
+    local remaining = avail - W.relayout(vg):getSize().h -- (measured above, before the rows went in)
+    local notes_key = Status.notesKey(sk, fp)
+    local notes = InkBox:new{ key = notes_key, width = cw, height = max(notes_min, remaining),
+        label = "Notes", lines = true, client = self.client, view = self }
     self.boxes[notes_key] = notes
     table.insert(vg, notes)
-    return W.relayout(vg) -- measured above, before the notes area was added
+    return W.relayout(vg) -- measured above, before the rows and notes area were added
 end
 
 ---------------------------------------------------------------------------
@@ -474,36 +570,37 @@ function ClientView:buildDiagram(cw, avail)
     local phase, sec = self:phase(), self:section()
     local nav, p = self:pageNav(cw, phase, sec)
 
+    -- the key: one compact row of symbols, icon over a small label
+    local bs = UI.border
+    local inner_w = cw - gap - 2 * bs
+    local small_gap = floor(gap / 2)
+    local count = #Symbols.list
+    local chip_w = floor((inner_w - (count - 1) * small_gap) / count)
+    local icon = max(UI.icon, min(floor(UI.chip_h * 0.9), floor(chip_w * 0.55)))
     local chips = {}
-    local icon = floor(UI.chip_h * 0.8)
     for _, s in ipairs(Symbols.list) do
         local id = "stamp:" .. s.id
         chips[#chips + 1] = W.Chip:new{
             text = s.label,
             icon = W.SymbolIcon:new{ size = icon, sym = s.id },
-            height = floor(UI.chip_h * 1.2),
+            vertical = true,
+            width = chip_w,
             selected = self.tool == id,
             callback = function() self:setTool(self.tool == id and "pen" or id) end,
         }
     end
-    local inner_w = cw - 2 * gap - 2 * UI.border_thick -- inside the key box's padding and border
-    local key_title = TextWidget:new{ text = "Key: tap a symbol, then tap the page to stamp it (or just draw it)",
-        face = UI.face_small, bold = true, max_width = inner_w }
-    local legend = TextBoxWidget:new{ text = Symbols.legend, face = UI.face_label, width = inner_w }
     local key_box = FrameContainer:new{
-        bordersize = UI.border_thick, color = UI.BLACK, radius = UI.radius, padding = gap, margin = 0,
+        bordersize = bs, color = UI.BLACK, radius = UI.radius, padding = floor(gap / 2), margin = 0,
         VerticalGroup:new{
             align = "left",
-            key_title,
-            VerticalSpan:new{ width = gap },
-            W.wrapRows(chips, inner_w, floor(gap * 0.75)),
-            VerticalSpan:new{ width = gap },
-            legend,
+            W.wrapRows(chips, inner_w, small_gap),
+            VerticalSpan:new{ width = floor(gap / 2) },
+            TextWidget:new{ text = Symbols.legend, face = UI.face_label, fgcolor = UI.LABEL, max_width = inner_w },
         },
     }
     local canvas_h = avail - nav:getSize().h - key_box:getSize().h - 2 * gap
     local key = Status.pageKey(phase, sec, p)
-    local canvas = InkBox:new{ key = key, width = cw, height = max(UI.field_h * 3, canvas_h),
+    local canvas = InkBox:new{ key = key, width = cw, height = max(UI.field_h * 2, canvas_h),
         grid = true, client = self.client, view = self, bordersize = UI.border_thick }
     self.boxes[key] = canvas
     return VerticalGroup:new{
@@ -519,7 +616,7 @@ function ClientView:buildNotesPage(cw, avail)
     local phase, sec = self:phase(), self:section()
     local nav, p = self:pageNav(cw, phase, sec)
     local key = Status.pageKey(phase, sec, p)
-    local page = InkBox:new{ key = key, width = cw, height = max(UI.field_h * 3, avail - nav:getSize().h - gap),
+    local page = InkBox:new{ key = key, width = cw, height = max(UI.field_h * 2, avail - nav:getSize().h - gap),
         lines = true, client = self.client, view = self, bordersize = UI.border_thick }
     self.boxes[key] = page
     return VerticalGroup:new{ align = "left", nav, VerticalSpan:new{ width = gap }, page }

@@ -1,0 +1,252 @@
+{
+ "_help": "Field types: ink (handwritten box), choice (tap one option), check (checkbox), mark (tap to cycle done / not applicable / problem), header, help. w = share of the row: 1, 1/2, 1/3, 1/4, 2/3, 3/4. Never change an existing id: saved answers are keyed by it. Section keys: tag = photo tag prefix; repeat = name of a repeating item (\"+ Add closet\"); kind = form (default), diagram or notes.",
+ "id": "onboarding",
+ "title": "Onboarding",
+ "icon": "onboarding",
+ "sections": [
+  {
+   "id": "runbook",
+   "title": "Runbook received",
+   "fields": [
+    {
+     "type": "help",
+     "label": "Check each login once it is in the runbook / vault. Never write passwords in this app."
+    },
+    {
+     "id": "rb1",
+     "type": "check",
+     "label": "Domain / AD admin",
+     "w": "1/2"
+    },
+    {
+     "id": "rb2",
+     "type": "check",
+     "label": "M365 / Entra admin",
+     "w": "1/2"
+    },
+    {
+     "id": "rb3",
+     "type": "check",
+     "label": "Firewall",
+     "w": "1/2"
+    },
+    {
+     "id": "rb4",
+     "type": "check",
+     "label": "Wi-Fi",
+     "w": "1/2"
+    },
+    {
+     "id": "rb5",
+     "type": "check",
+     "label": "ISP portal",
+     "w": "1/2"
+    },
+    {
+     "id": "rb6",
+     "type": "check",
+     "label": "Server / local admin",
+     "w": "1/2"
+    },
+    {
+     "id": "rb7",
+     "type": "check",
+     "label": "Backup appliance",
+     "w": "1/2"
+    },
+    {
+     "id": "rb8",
+     "type": "check",
+     "label": "Switches / APs",
+     "w": "1/2"
+    },
+    {
+     "id": "rb9",
+     "type": "check",
+     "label": "Printers / copier admin",
+     "w": "1/2"
+    },
+    {
+     "id": "rb10",
+     "type": "check",
+     "label": "EMR admin",
+     "w": "1/2"
+    },
+    {
+     "id": "rb_other",
+     "type": "ink",
+     "label": "Other",
+     "w": 1
+    }
+   ]
+  },
+  {
+   "id": "accounts",
+   "title": "Accounts",
+   "fields": [
+    {
+     "id": "acct1",
+     "type": "check",
+     "label": "AD admin created",
+     "w": "1/2"
+    },
+    {
+     "id": "acct2",
+     "type": "check",
+     "label": "Entra / M365 admin created",
+     "w": "1/2"
+    },
+    {
+     "id": "acct3",
+     "type": "check",
+     "label": "GDAP relationship",
+     "w": "1/2"
+    },
+    {
+     "id": "acct4",
+     "type": "check",
+     "label": "MFA service (optional)",
+     "w": "1/2"
+    },
+    {
+     "id": "acct5",
+     "type": "check",
+     "label": "Firewall admin created",
+     "w": "1/2"
+    },
+    {
+     "id": "acct6",
+     "type": "check",
+     "label": "Documentation + vault entry",
+     "w": "1/2"
+    }
+   ]
+  },
+  {
+   "id": "datto",
+   "title": "Kaseya / Datto",
+   "fields": [
+    {
+     "id": "dt1",
+     "type": "check",
+     "label": "Datto RMM: workstations",
+     "w": "1/2"
+    },
+    {
+     "id": "dt2",
+     "type": "check",
+     "label": "Datto RMM: servers",
+     "w": "1/2"
+    },
+    {
+     "id": "dt3",
+     "type": "check",
+     "label": "Datto EDR / AV",
+     "w": "1/2"
+    },
+    {
+     "id": "dt4",
+     "type": "check",
+     "label": "Backup agents (if in scope)",
+     "w": "1/2"
+    },
+    {
+     "id": "ks1",
+     "type": "check",
+     "label": "Datto Backup (BCDR / endpoint)",
+     "w": "1/2"
+    },
+    {
+     "id": "ks2",
+     "type": "check",
+     "label": "RocketCyber (SOC agent)",
+     "w": "1/2"
+    },
+    {
+     "id": "ks3",
+     "type": "check",
+     "label": "INKY (email protection)",
+     "w": "1/2"
+    },
+    {
+     "id": "ks4",
+     "type": "check",
+     "label": "Spanning (M365 backup)",
+     "w": "1/2"
+    },
+    {
+     "id": "agents",
+     "type": "ink",
+     "label": "Agents installed",
+     "w": "1/4"
+    },
+    {
+     "id": "expected",
+     "type": "ink",
+     "label": "Computers counted",
+     "w": "1/4"
+    },
+    {
+     "id": "dt_match",
+     "type": "check",
+     "label": "Counts match",
+     "w": "1/2"
+    }
+   ]
+  },
+  {
+   "id": "remove",
+   "title": "Remove old IT",
+   "fields": [
+    {
+     "id": "rm1",
+     "type": "check",
+     "label": "Their RMM / remote tools uninstalled",
+     "w": 1
+    },
+    {
+     "id": "rm2",
+     "type": "check",
+     "label": "Their AV / backup agents removed",
+     "w": 1
+    },
+    {
+     "id": "rm3",
+     "type": "check",
+     "label": "GDAP / partner relationship removed",
+     "w": 1
+    },
+    {
+     "id": "rm4",
+     "type": "check",
+     "label": "Their accounts disabled (AD, Entra, firewall, portals)",
+     "w": 1
+    },
+    {
+     "id": "rm5",
+     "type": "check",
+     "label": "All admin passwords reset",
+     "w": 1
+    },
+    {
+     "id": "rm6",
+     "type": "check",
+     "label": "Wi-Fi passwords changed",
+     "w": 1
+    },
+    {
+     "id": "rm7",
+     "type": "check",
+     "label": "Firewall rules / forwards to them removed",
+     "w": 1
+    },
+    {
+     "id": "rm8",
+     "type": "check",
+     "label": "Forwarding rules + unknown admins checked",
+     "w": 1
+    }
+   ]
+  }
+ ]
+}

@@ -22,8 +22,21 @@ function Status.fieldKey(sec_key, field)
     return sec_key .. "." .. field.id
 end
 
-function Status.notesKey(sec_key)
+-- The handwritten notes area of a form section. A section too long for the
+-- screen is split into pages, each with its own notes area.
+function Status.notesKey(sec_key, page)
+    if page and page > 1 then return sec_key .. ".__notes.p" .. page end
     return sec_key .. ".__notes"
+end
+
+-- A mark field cycles through these; any of the three counts as answered.
+Status.MARKS = { "done", "na", "problem" }
+function Status.nextMark(cur)
+    if cur == nil then return "done" end
+    for i, m in ipairs(Status.MARKS) do
+        if m == cur then return Status.MARKS[i + 1] end
+    end
+    return nil
 end
 
 function Status.pageKey(phase, sec, page)
@@ -39,6 +52,7 @@ local function filled(client, key, field)
     if field.type == "ink" then return client:inkCount(key) > 0 end
     if field.type == "choice" then return client:get(key) ~= nil end
     if field.type == "check" then return client:get(key) == true end
+    if field.type == "mark" then return client:get(key) ~= nil end
     return false
 end
 

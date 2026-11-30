@@ -194,15 +194,23 @@ function Export.build(client, put)
                             elseif f.type == "check" then
                                 jf.checked = client:get(key) == true
                                 add("- [" .. (jf.checked and "x" or " ") .. "] " .. f.label)
+                            elseif f.type == "mark" then
+                                jf.mark = client:get(key)
+                                local box = ({ done = "x", na = "-", problem = "!" })[jf.mark] or " "
+                                add("- [" .. box .. "] " .. f.label)
                             end
                             jitem.fields[#jitem.fields + 1] = jf
                         end
                     end
-                    local notes = renderInk(client, Status.notesKey(sk))
-                    jitem.notes_ink = notes
-                    if notes then
-                        add("")
-                        add("Notes: ![notes](" .. notes .. ")")
+                    -- a long section is split into pages on the Kindle, each with a notes area
+                    jitem.notes_ink = {}
+                    for np = 1, 50 do
+                        local notes = renderInk(client, Status.notesKey(sk, np))
+                        if notes then
+                            jitem.notes_ink[#jitem.notes_ink + 1] = notes
+                            add("")
+                            add("Notes: ![notes](" .. notes .. ")")
+                        end
                     end
                     add("")
                 end
