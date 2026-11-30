@@ -25,6 +25,8 @@ local Store = require("ob/store")
 local Status = require("ob/status")
 local InkBox = require("ob/inkbox")
 local W = require("ob/widgets")
+local TESTKEY = string.rep("k", 32) -- stands in for the PIN-unlocked master key
+Store.setKey(TESTKEY)
 
 local steps = 0
 local function paint(w, label)
@@ -266,18 +268,86 @@ print("export, close, reopen OK")
 
 local fulls = 0
 for _, dd in ipairs(UIM.dirty) do if dd.kind == "full" or dd.kind == "flashui" then fulls = fulls + 1 end end
--- 10. PIN on open and lock on sleep (main.lua + sync)
+-- 10. Encryption at rest
+local lfs = require("libs/libkoreader-lfs")
+local function walk(dir, fn)
+  for name in lfs.dir(dir) do
+    if name ~= "." and name ~= ".." then
+      local p = dir .. "/" .. name
+      if lfs.attributes(p, "mode") == "directory" then walk(p, fn) else fn(p, name) end
+    end
+  end
+end
+local nfiles = 0
+walk(Store.root .. "/clients", function(p)
+  local f = io.open(p, "rb"); local raw = f:read("*a"); f:close()
+  nfiles = nfiles + 1
+  assert(not raw:find("Test Dental Office", 1, true), "client name readable in " .. p)
+  assert(not raw:find("walkthrough", 1, true), "field data readable in " .. p)
+  assert(not p:lower():find("dental", 1, true), "client name in a file or folder name: " .. p)
+end)
+assert(nfiles > 5, "expected encrypted files, found " .. nfiles)
+-- a changed byte is rejected
+local cfile = Store.root .. "/clients/" .. c.slug .. "/client.json"
+local f = io.open(cfile, "rb"); local good = f:read("*a"); f:close()
+local env = require("json").decode(good)
+env.ct = (env.ct:sub(1, 10) == "AAAAAAAAAA" and "B" or "A") .. env.ct:sub(2)
+f = io.open(cfile, "wb"); f:write(require("json").encode(env)); f:close()
+assert(not pcall(Store.openClient, c.slug), "tampered file was accepted")
+f = io.open(cfile, "wb"); f:write(good); f:close()
+-- the wrong key opens nothing; no key (locked) does nothing at all
+Store.setKey(string.rep("x", 32))
+assert(not pcall(Store.openClient, c.slug) and #Store.listClients() == 0, "wrong key opened data")
+Store.setKey(nil)
+assert(not pcall(Store.listClients), "storage readable while locked")
+Store.setKey(TESTKEY)
+assert(#Store.listClients() == 1)
+-- migration of a client saved by the earlier, unencrypted version
+local LuaSettings = require("luasettings")
+local olddir = Store.root .. "/clients/old-acme"
+Store.mkdirp(olddir .. "/ink")
+local okey = "walkthrough.firewall.model"
+local oc = LuaSettings:open(olddir .. "/client.lua")
+oc.data = { name = "Old Acme", code = "OLD", values = { ["walkthrough.firewall.mgmt"] = "Cloud portal" },
+  inkcount = { [okey] = 2 }, instances = {}, pages = {}, done = {}, tabs = {}, phase = "walkthrough", updated = 1 }
+oc:flush()
+local oi = LuaSettings:open(olddir .. "/ink/" .. okey .. ".lua")
+oi.data = { w = 300, h = 100, strokes = { { 1, 2, 3, 4 }, { 5, 6 } }, stamps = {} }; oi:flush()
+assert(Store.migratePlaintext() == 1, "migration didn't run")
+assert(lfs.attributes(olddir, "mode") == nil, "plaintext copy not deleted")
+local found
+for _, e in ipairs(Store.listClients()) do if e.name == "Old Acme" then found = e end end
+assert(found and not found.slug:find("acme"), "migrated client missing or named after the client")
+local mc = Store.openClient(found.slug)
+assert(mc:get("walkthrough.firewall.mgmt") == "Cloud portal" and #mc:loadInk(okey).strokes == 2, "migrated data wrong")
+Store.trashClient(found.slug)
+-- Sync's in-memory export: everything present, nothing left on disk
+local before_exports = {}
+if lfs.attributes(Store.root .. "/exports", "mode") then walk(Store.root .. "/exports", function(p) before_exports[p] = true end) end
+local files = require("ob/export").files(Store.openClient(c.slug))
+assert(files["summary.md"] and files["data.json"] and files["summary.md"]:find("Test Dental Office", 1, true), "in-memory export incomplete")
+local npng = 0 for k in pairs(files) do if k:match("^ink/.+%.png$") then npng = npng + 1 end end
+assert(npng > 0, "in-memory export has no handwriting images")
+assert(lfs.attributes(Store.root .. "/.render.png", "mode") == nil, "render temp file left behind")
+if lfs.attributes(Store.root .. "/exports", "mode") then
+  walk(Store.root .. "/exports", function(p) assert(before_exports[p], "sync export wrote a file: " .. p) end)
+end
+print("encryption at rest + migration OK")
+
+-- 11. PIN on open and lock on sleep (main.lua + sync)
 UIM:close(v2)
 local Sync = require("ob/sync")
 local keys = require("ob/keys")
-keys.unwrapWithPin = function(wrapped, pin) if pin == "246810" then return "MASTERKEY" end end
+keys.unwrapWithPin = function(wrapped, pin) if pin == "246810" then return TESTKEY end end
+Store.setKey(nil)
 local Onboarder = dofile(PLUGIN .. "/main.lua")
 local plugin = Onboarder:new{ ui = { menu = { registerToMainMenu = function() end } }, path = PLUGIN }
--- not set up yet: opens straight away
+-- not set up yet: setup comes first (everything saved is encrypted with its key)
 plugin:onOnboarderOpen(); UIM:runTicks()
-assert(plugin.list and UIM:top() == plugin.list, "list didn't open before sync setup")
-plugin:onSuspend()
-assert(plugin.list == nil, "sleep didn't close the list")
+assert(plugin.list == nil, "list opened before setup")
+local setup_prompt = UIM:top()
+assert(setup_prompt and setup_prompt.name == "ui/widget/confirmbox", "setup wasn't offered")
+UIM:close(setup_prompt)
 -- set up: opening needs the PIN
 local LuaSettings = require("luasettings")
 local st = LuaSettings:open(Store.root .. "/sync.lua")
@@ -292,12 +362,13 @@ assert(pad and pad.on_submit, "no PIN pad shown on open")
 UIM:show(pad)
 assert(pad.on_submit("111111", pad) ~= nil and plugin.list == nil, "wrong PIN let you in")
 pad.on_submit("246810", pad); UIM:runTicks()
-assert(plugin.list and Sync.key == "MASTERKEY", "right PIN didn't open the list")
+assert(plugin.list and Sync.key == TESTKEY and Store.unlocked(), "right PIN didn't open the list")
+assert(#Store.listClients() == 1, "unlocked list can't read clients")
 -- open a client, then sleep: everything closes, key forgotten, pen released
 plugin.list:openClient(c.slug); UIM:runTicks()
 assert(inp.stylus_callback ~= nil, "pen not taken")
 plugin:onSuspend(); UIM:runTicks()
-assert(plugin.list == nil and Sync.key == nil and inp.stylus_callback == nil, "sleep didn't lock everything")
+assert(plugin.list == nil and Sync.key == nil and not Store.unlocked() and inp.stylus_callback == nil, "sleep didn't lock everything")
 for _, w in ipairs(UIM.stack) do assert(not w.client and w ~= pad, "a screen stayed open after sleep") end
 -- and opening again asks again
 local pads = #TEST_pinpads

@@ -1,5 +1,7 @@
 --[[
-Export one client to koreader/onboarder/exports/<slug>-<date>/ :
+Export one client. The Export button writes plain files (for copying off the
+Kindle) to koreader/onboarder/exports/<client>-<date>/ ; Sync uses
+Export.files() instead, which keeps everything in memory:
 
   summary.md    every phase, section and field, with handwriting linked as images
   data.json     the same in machine-readable form (incl. diagram symbol positions)
@@ -89,8 +91,9 @@ local function fileName(key)
     return (key:gsub("[^%w%._-]", "_")) .. ".png"
 end
 
--- Render one box's ink to a PNG. Returns the relative path or nil.
-local function renderInk(client, key, dir)
+-- Render one box's ink to PNG bytes (nil if it has none). KOReader writes
+-- PNGs only to files, so this goes through a temp file that is shredded at once.
+local function renderPNG(client, key)
     if client:inkCount(key) == 0 then return nil end
     local data = client:loadInk(key)
     local w, h = math.floor(data.w or 400), math.floor(data.h or 100)
@@ -98,28 +101,39 @@ local function renderInk(client, key, dir)
     local bb = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8)
     bb:fill(UI.WHITE)
     Draw.ink(bb, data, 0, 0, w, h, UI.pen, UI.BLACK)
-    local rel = "ink/" .. fileName(key)
-    local ok, err = pcall(function() bb:writePNG(dir .. "/" .. rel) end)
+    Store.mkdirp(Store.root)
+    local tmp = Store.root .. "/.render.png"
+    local ok, err = pcall(function() bb:writePNG(tmp) end)
     bb:free()
-    if not ok then
-        logger.warn("onboarder: PNG export failed", key, err)
-        return nil
+    local png
+    if ok then
+        local f = io.open(tmp, "rb")
+        if f then png = f:read("*a"); f:close() end
+    else
+        logger.warn("onboarder: PNG render failed", key, err)
     end
-    return rel
+    Store.shred(tmp)
+    return png
 end
 
 local STATUS_TEXT = { none = "not started", partial = "in progress", done = "done" }
 
-function Export.run(client)
+-- Build the export, handing each file to put(relative_path, bytes).
+function Export.build(client, put)
     UI.init()
-    local dir = string.format("%s/exports/%s-%s", Store.root, client.slug, os.date("%Y-%m-%d-%H%M"))
-    Store.mkdirp(dir .. "/ink")
-    if UI.plugin_dir then copyFile(UI.plugin_dir .. "/assets/wavemark.png", dir .. "/wavemark.png") end
+    local function renderInk(c, key)
+        local png = renderPNG(c, key)
+        if not png then return nil end
+        local rel = "ink/" .. fileName(key)
+        put(rel, png)
+        return rel
+    end
 
     local d = client.data
+    local slug = Store.slugify(d.name)
     local md = {
         "![Wavemark](wavemark.png)", "",
-        "# " .. (d.name or client.slug),
+        "# " .. (d.name or slug),
         "",
         "- Photo tag code: **" .. (d.code or "") .. "**",
         "- Exported: " .. os.date("%Y-%m-%d %H:%M"),
@@ -128,7 +142,7 @@ function Export.run(client)
         "",
     }
     local out = {
-        client = { name = d.name, code = d.code, slug = client.slug, created = d.created,
+        client = { name = d.name, code = d.code, slug = slug, created = d.created,
             exported = os.date("%Y-%m-%dT%H:%M:%S") },
         phases = {},
     }
@@ -171,7 +185,7 @@ function Export.run(client)
                             local key = Status.fieldKey(sk, f)
                             local jf = { id = f.id, label = f.label, type = f.type }
                             if f.type == "ink" then
-                                local rel = renderInk(client, key, dir)
+                                local rel = renderInk(client, key)
                                 jf.ink = rel
                                 add("- " .. f.label .. ": " .. (rel and ("![" .. f.label .. "](" .. rel .. ")") or "_blank_"))
                             elseif f.type == "choice" then
@@ -184,7 +198,7 @@ function Export.run(client)
                             jitem.fields[#jitem.fields + 1] = jf
                         end
                     end
-                    local notes = renderInk(client, Status.notesKey(sk), dir)
+                    local notes = renderInk(client, Status.notesKey(sk))
                     jitem.notes_ink = notes
                     if notes then
                         add("")
@@ -196,7 +210,7 @@ function Export.run(client)
                 jsec.pages = {}
                 for p = 1, client:pages(base) do
                     local key = Status.pageKey(phase, sec, p)
-                    local rel = renderInk(client, key, dir)
+                    local rel = renderInk(client, key)
                     local jp = { page = p, ink = rel }
                     if sec.kind == "diagram" and client:inkCount(key) > 0 then
                         local data = client:loadInk(key)
@@ -214,9 +228,25 @@ function Export.run(client)
         end
     end
 
-    writeFile(dir .. "/summary.md", table.concat(md, "\n") .. "\n")
-    writeFile(dir .. "/data.json", enc(out) .. "\n")
+    put("summary.md", table.concat(md, "\n") .. "\n")
+    put("data.json", enc(out) .. "\n")
+end
+
+-- Export button: plain files in koreader/onboarder/exports/<client>-<date>/,
+-- meant for copying off the Kindle. Returns the folder.
+function Export.run(client)
+    local dir = string.format("%s/exports/%s-%s", Store.root, Store.slugify(client.data.name), os.date("%Y-%m-%d-%H%M"))
+    Store.mkdirp(dir .. "/ink")
+    if UI.plugin_dir then copyFile(UI.plugin_dir .. "/assets/wavemark.png", dir .. "/wavemark.png") end
+    Export.build(client, function(rel, bytes) writeFile(dir .. "/" .. rel, bytes) end)
     return dir
+end
+
+-- Sync: the same files in memory ({ [path] = bytes }); nothing readable is left on disk.
+function Export.files(client)
+    local files = {}
+    Export.build(client, function(rel, bytes) files[rel] = bytes end)
+    return files
 end
 
 return Export

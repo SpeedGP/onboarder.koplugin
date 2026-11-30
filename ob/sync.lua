@@ -33,7 +33,6 @@ local MultiInputDialog = require("ui/widget/multiinputdialog")
 local NetworkMgr = require("ui/network/manager")
 local UIManager = require("ui/uimanager")
 local json = require("json")
-local lfs = require("libs/libkoreader-lfs")
 local logger = require("logger")
 
 local Export = require("ob/export")
@@ -120,8 +119,23 @@ function Sync.isSetUp()
     return d.config ~= nil and d.token_env ~= nil and d.keyinfo ~= nil
 end
 
+-- The master key also encrypts everything stored on the Kindle (store.lua).
+local function setKey(key)
+    Sync.key = key
+    Store.setKey(key)
+    if key then
+        local ok, n = pcall(Store.migratePlaintext)
+        if ok and n > 0 then
+            info(string.format("Encrypted %d client(s) saved by an earlier version.", n), 3)
+        elseif not ok then
+            logger.warn("Onboarder: migration failed:", n)
+        end
+    end
+end
+
 function Sync.lock()
     Sync.key = nil
+    Store.setKey(nil)
     collectgarbage()
 end
 
@@ -168,7 +182,7 @@ local function askPin(done)
             if key then
                 s.data.failed = 0
                 s:flush()
-                Sync.key = key
+                setKey(key)
                 pad:close()
                 done()
                 return
@@ -209,7 +223,7 @@ askPassphrase = function(done)
                 choosePin(key, function(wrapped)
                     s.data.wrapped, s.data.failed = wrapped, 0
                     s:flush()
-                    Sync.key = key
+                    setKey(key)
                     done()
                 end)
             end },
@@ -224,10 +238,12 @@ local function unlock(done)
     if state().data.wrapped then askPin(done) else askPassphrase(done) end
 end
 
--- Opening Onboarder: once sync is set up, the PIN is needed to get in.
+-- Opening Onboarder. Everything on the Kindle is encrypted with the master
+-- key, so the first open runs setup (passphrase + PIN); after that the PIN.
 function Sync.unlockToOpen(done)
-    if not Sync.isSetUp() or Sync.key then return done() end
-    unlock(done)
+    if Sync.key then return done() end
+    if Sync.isSetUp() then return unlock(done) end
+    Sync.startSetup(done)
 end
 
 ---------------------------------------------------------------------------
@@ -243,7 +259,7 @@ local function finishSetup(config, token, keyinfo, key, file_path, done)
         s.data.failed = 0
         s:flush()
         if file_path then setupfile.destroy(file_path) end
-        Sync.key = key
+        setKey(key)
         info("Sync is set up.", 2)
         if done then done() end
     end)
@@ -329,11 +345,11 @@ local function manualSetup(done)
     dialog:onShowKeyboard()
 end
 
-local function startSetup(done)
+function Sync.startSetup(done)
     local cfg = setupfile.read(SETUP_FILE)
     if cfg then return setupWith(cfg, SETUP_FILE, done) end
     UIManager:show(ConfirmBox:new{
-        text = "Sync isn't set up yet.\n\nEasiest: copy " .. setupfile.NAME .. " into the koreader folder over USB (see the README), then tap Sync again.\n\nOr type the details in now.",
+        text = "Onboarder needs to be set up first: it encrypts everything it saves with your passphrase.\n\nEasiest: copy " .. setupfile.NAME .. " into the koreader folder over USB (see the README), then open Onboarder again.\n\nOr type the details in now.",
         ok_text = "Type them in",
         ok_callback = function() manualSetup(done) end,
     })
@@ -342,30 +358,6 @@ end
 ---------------------------------------------------------------------------
 -- Upload
 ---------------------------------------------------------------------------
-local function readFile(path)
-    local f = io.open(path, "rb")
-    if not f then return nil end
-    local data = f:read("*a")
-    f:close()
-    return data
-end
-
-local function collect(dir)
-    local files = {}
-    for _, name in ipairs({ "summary.md", "data.json" }) do
-        local data = readFile(dir .. "/" .. name)
-        if data then files[name] = b64.encode(data) end
-    end
-    if lfs.attributes(dir .. "/ink", "mode") == "directory" then
-        for name in lfs.dir(dir .. "/ink") do
-            if name:match("%.png$") then
-                files["ink/" .. name] = b64.encode(readFile(dir .. "/ink/" .. name) or "")
-            end
-        end
-    end
-    return files
-end
-
 local function randomName()
     return (crypto.randomBytes(12):gsub(".", function(c) return string.format("%02x", c:byte()) end))
 end
@@ -376,10 +368,11 @@ local function upload(client)
     if not token then return info("Couldn't open the saved token. Set sync up again.") end
     local w = busy("Encrypting and uploading…")
     local ok, err = pcall(function()
-        local dir = Export.run(client)
+        local files = {}
+        for rel, bytes in pairs(Export.files(client)) do files[rel] = b64.encode(bytes) end
         local bundle = Export.json({
-            format = "onboarder-bundle", v = 1, client = client.slug, name = client.data.name,
-            exported = os.date("%Y-%m-%dT%H:%M:%S"), files = collect(dir),
+            format = "onboarder-bundle", v = 1, client = Store.slugify(client.data.name), name = client.data.name,
+            exported = os.date("%Y-%m-%dT%H:%M:%S"), files = files,
         })
         local env = keys.seal(Sync.key, bundle, AAD_BUNDLE)
         local put_ok, put_err = githubFor(s.data.config, token):put(
@@ -391,7 +384,7 @@ local function upload(client)
         info("Synced (encrypted).", 3)
     else
         logger.warn("Onboarder: upload failed:", err)
-        info("Upload failed: " .. tostring(err) .. "\n\nThe export is still on the Kindle.")
+        info("Upload failed: " .. tostring(err) .. "\n\nNothing was lost; try Sync again later.")
     end
 end
 
@@ -401,7 +394,7 @@ function Sync.push(client)
             NetworkMgr:runWhenOnline(function() upload(client) end)
         end)
     end
-    if Sync.isSetUp() then go() else startSetup(function() NetworkMgr:runWhenOnline(function() upload(client) end) end) end
+    if Sync.isSetUp() then go() else Sync.startSetup(function() NetworkMgr:runWhenOnline(function() upload(client) end) end) end
 end
 
 return Sync

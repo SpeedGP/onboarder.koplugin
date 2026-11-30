@@ -32,11 +32,23 @@ moment the pen touches:
 Pen/palm classification is `ob/stylus.lua`, from
 [Ink Away](https://github.com/EmirErtorer/ink-away.koplugin) (MIT).
 
-## Lock
+## Lock and encryption
 
-Once sync is set up, opening Onboarder asks for the PIN. Closing it, or
-putting the Kindle to sleep, locks it again: the screens close and the
-display is cleared of client details.
+Everything Onboarder saves on the Kindle is encrypted (AES-256-GCM) with
+the master key from your passphrase. That covers each client's details and
+every handwritten box. Folder and file names are random, so they don't
+reveal clients. The first time you open Onboarder it runs setup (see
+Encrypted sync); after that, opening it asks for the PIN. Closing it, or
+putting the Kindle to sleep, locks it: the screens close, the key is
+forgotten and the display is cleared of client details.
+
+Clients saved by an earlier, unencrypted version are encrypted on the first
+unlock, and the plain copies are overwritten and deleted.
+
+The exception is **Export**: it writes plain files to
+`koreader/onboarder/exports/` on purpose, for copying off the Kindle.
+Delete them once you've copied them. **Sync** doesn't use that folder: it
+builds the upload in memory.
 
 ## Layout
 
@@ -131,9 +143,9 @@ Needs Node 20+. It asks for the passphrase and writes each bundle to
 
 ### Limits
 
-- Data stored on the Kindle itself isn't encrypted; only the upload is.
-  The app never holds passwords: logins go in the runbook, and the app
-  only has "received" checkboxes for them.
+- Exports in `koreader/onboarder/exports/` are plain files. Everything else
+  on the Kindle is encrypted. The app never holds passwords: logins go in
+  the runbook, and the app only has "received" checkboxes for them.
 - A 6-digit PIN only stops someone who picks up the Kindle. Someone who
   copies the folder off it over USB can try every PIN. The passphrase is
   what protects GitHub, so make it long.
@@ -160,10 +172,11 @@ diagram stamps and export, and fails on anything drawn off-screen.
 ## Data on the Kindle
 
 ```
-koreader/onboarder/clients/<client>/client.lua     choices, checks, progress
-koreader/onboarder/clients/<client>/ink/*.lua      handwriting strokes
-koreader/onboarder/exports/                        exports
-koreader/onboarder/trash/                          deleted clients
+koreader/onboarder/clients/<random id>/client.json   choices, checks, progress (encrypted)
+koreader/onboarder/clients/<random id>/ink/*.json    handwriting strokes (encrypted)
+koreader/onboarder/trash/                            deleted clients (still encrypted)
+koreader/onboarder/exports/                          Export output (plain, for copying off)
+koreader/onboarder/sync.lua                          PIN-wrapped key, sealed token
 ```
 
 ## Test first

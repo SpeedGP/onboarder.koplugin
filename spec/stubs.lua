@@ -17,7 +17,7 @@ local DATA = TEST_DATA
 local function stubAll(t) return setmetatable(t or {}, { __index = function() return function() end end }) end
 
 package.preload["bit"] = function()
-  return { band = function(a, b) return a & b end, bor = function(a, b, c) return a | b | (c or 0) end,
+  return { band = function(a, b) return a & b end, bor = function(...) local r = 0 for _, v in ipairs({ ... }) do r = r | v end return r end,
            lshift = function(a, n) return (a << n) & 0xffffffff end, rshift = function(a, n) return (a & 0xffffffff) >> n end,
            bxor = function(a, b) return a ~ b end, bnot = function(a) return ~a end, tobit = function(a) return a end }
 end
@@ -168,7 +168,6 @@ for _, n in ipairs({ "ui/widget/infomessage", "ui/widget/confirmbox", "ui/widget
   package.preload[n] = dialog(n)
 end
 package.preload["ui/network/manager"] = function() return { runWhenOnline = function(_, fn) fn() end } end
-package.preload["json"] = function() return { encode = function() return "{}" end, decode = function() return {} end } end
 package.preload["dispatcher"] = function() return stubAll() end
 package.preload["datastorage"] = function() return { getDataDir = function() return DATA end } end
 package.preload["libs/libkoreader-lfs"] = function()
@@ -187,4 +186,91 @@ package.preload["luasettings"] = function()
   function LS:open(path) local s = setmetatable({ file = path, data = {} }, LS); local f = io.open(path); if f then f:close(); s.data = dofile(path) end; return s end
   function LS:flush() local f = assert(io.open(self.file, "w")); f:write("return " .. ser(self.data)); f:close() end
   return LS
+end
+
+-- JSON (KOReader ships one as "json"; this is a small stand-in).
+package.preload["json"] = function()
+  local J = {}
+  local function isArray(t) local n = 0 for k in pairs(t) do if type(k) ~= "number" then return false end n = n + 1 end return n == #t end
+  local function enc(v)
+    local t = type(v)
+    if t == "nil" then return "null" elseif t == "boolean" then return tostring(v)
+    elseif t == "number" then return (v == math.floor(v) and string.format("%d", v) or string.format("%.17g", v))
+    elseif t == "string" then return '"' .. v:gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"'
+    elseif t == "table" then
+      local parts = {}
+      if isArray(v) then for _, x in ipairs(v) do parts[#parts + 1] = enc(x) end return "[" .. table.concat(parts, ",") .. "]" end
+      for k, x in pairs(v) do parts[#parts + 1] = enc(tostring(k)) .. ":" .. enc(x) end
+      return "{" .. table.concat(parts, ",") .. "}"
+    end
+    error("can't encode " .. t)
+  end
+  function J.encode(v) return enc(v) end
+  function J.decode(s)
+    local i = 1
+    local function ws() i = s:find("[^ \t\r\n]", i) or #s + 1 end
+    local val
+    local function str()
+      local out, j = {}, i + 1
+      while true do
+        local c = s:sub(j, j)
+        if c == '"' then i = j + 1; return table.concat(out) end
+        if c == "\\" then
+          local e = s:sub(j + 1, j + 1)
+          if e == "u" then out[#out + 1] = string.char(tonumber(s:sub(j + 2, j + 5), 16) % 256); j = j + 6
+          else out[#out + 1] = ({ n = "\n", t = "\t", r = "\r" })[e] or e; j = j + 2 end
+        else out[#out + 1] = c; j = j + 1 end
+        assert(j <= #s + 1, "unterminated string")
+      end
+    end
+    function val()
+      ws()
+      local c = s:sub(i, i)
+      if c == "{" then
+        local t = {}; i = i + 1; ws()
+        if s:sub(i, i) == "}" then i = i + 1; return t end
+        while true do ws(); local k = str(); ws(); assert(s:sub(i, i) == ":"); i = i + 1; t[k] = val(); ws()
+          local d = s:sub(i, i); i = i + 1; if d == "}" then return t end; assert(d == ",", "bad object") end
+      elseif c == "[" then
+        local t = {}; i = i + 1; ws()
+        if s:sub(i, i) == "]" then i = i + 1; return t end
+        while true do t[#t + 1] = val(); ws(); local d = s:sub(i, i); i = i + 1; if d == "]" then return t end; assert(d == ",", "bad array") end
+      elseif c == '"' then return str()
+      elseif s:sub(i, i + 3) == "true" then i = i + 4; return true
+      elseif s:sub(i, i + 4) == "false" then i = i + 5; return false
+      elseif s:sub(i, i + 3) == "null" then i = i + 4; return nil
+      else local num = s:match("^-?[%d.eE+-]+", i); assert(num, "bad json at " .. i); i = i + #num; return tonumber(num) end
+    end
+    return val()
+  end
+  return J
+end
+
+-- Stand-in for ob/crypto (the real one needs LuaJIT's FFI). Same interface;
+-- a keyed XOR stream plus a keyed tag, so a wrong key, IV, label or changed
+-- byte is rejected exactly where real AES-GCM would reject it.
+package.preload["ob/crypto"] = function()
+  local M = { IV_LEN = 12, TAG_LEN = 16, KEY_LEN = 32 }
+  local seed = 12345
+  function M.randomBytes(n) local t = {} for k = 1, n do seed = (seed * 1103515245 + 12345) % 2147483648; t[k] = string.char(seed % 256) end return table.concat(t) end
+  local function h(s, salt) local a, b = 5381, 52711 for k = 1, #s do local c = s:byte(k); a = (a * 33 + c) % 4294967296; b = (b * 31 + c + salt) % 4294967296 end return a, b end
+  local function stream(key, iv, n) local t, a, b = {}, h(key .. iv, 7) for k = 1, n do a = (a * 1664525 + 1013904223 + b) % 4294967296; t[k] = a % 256 end return t end
+  local function tag(key, iv, ct, aad) local parts = {} for k = 1, 4 do local a, b = h(key .. iv .. (aad or "") .. ct, k); parts[k] = string.char(a % 256, (a // 256) % 256, b % 256, (b // 256) % 256) end return table.concat(parts) end
+  function M.pbkdf2(pass, salt, iter, len) local out = {} for k = 1, (len or 32) do local a = h(pass .. salt .. k, iter % 97); out[k] = string.char(a % 256) end return table.concat(out) end
+  function M.gcmEncrypt(key, iv, pt, aad)
+    assert(#key == 32 and #iv == 12, "bad key or IV length")
+    local ks, out = stream(key, iv, #pt), {}
+    for k = 1, #pt do out[k] = string.char(pt:byte(k) ~ ks[k]) end
+    local ct = table.concat(out)
+    return ct .. tag(key, iv, ct, aad)
+  end
+  function M.gcmDecrypt(key, iv, data, aad)
+    if #key ~= 32 or #iv ~= 12 or #data < 16 then return nil end
+    local ct, tg = data:sub(1, #data - 16), data:sub(#data - 15)
+    if tag(key, iv, ct, aad) ~= tg then return nil end
+    local ks, out = stream(key, iv, #ct), {}
+    for k = 1, #ct do out[k] = string.char(ct:byte(k) ~ ks[k]) end
+    return table.concat(out)
+  end
+  return M
 end

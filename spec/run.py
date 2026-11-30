@@ -35,7 +35,7 @@ g.TEST_attr = lambda p: ("directory" if os.path.isdir(p) else "file") if os.path
 g.TEST_mkdir = lambda p: os.makedirs(p, exist_ok=True)
 g.TEST_ls = lambda p: lua.table_from([".", ".."] + sorted(os.listdir(p)))
 try:
-    lua.execute(open(os.path.join(here, "ui_test.lua")).read())
+    lua.execute(open(os.environ.get('DRIVER', os.path.join(here, 'ui_test.lua'))).read())
 except Exception as e:
     print("FAILED:", e)
     sys.exit(1)
