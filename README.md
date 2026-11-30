@@ -17,6 +17,27 @@ and pen input have not run on a Kindle yet. See "Test first" below.
 Use Onboarder and other pen plugins (Ink Away, pencil.koplugin) one at a
 time. They share KOReader's pen input.
 
+## Pen and palm
+
+On KOReader 2026.07+ with a pen (Kindle Scribe), Onboarder reads the pen
+directly instead of through KOReader's gestures, so strokes start the
+moment the pen touches:
+
+- The box the pen lands in owns the stroke. Leaving the box pauses the
+  stroke, and it resumes if the pen comes back.
+- Palms are ignored, and once the pen has been used, fingers no longer
+  write in boxes. Fingers and the pen still tap buttons and tabs.
+- The pen's eraser end erases.
+
+Pen/palm classification is `ob/stylus.lua`, from
+[Ink Away](https://github.com/EmirErtorer/ink-away.koplugin) (MIT).
+
+## Lock
+
+Once sync is set up, opening Onboarder asks for the PIN. Closing it, or
+putting the Kindle to sleep, locks it again: the screens close and the
+display is cleared of client details.
+
 ## Layout
 
 - **Phases:** Walkthrough, Onboarding, Hardening (the switch at the top).
@@ -150,10 +171,8 @@ koreader/onboarder/trash/                          deleted clients
 These depend on how KOReader reports the Scribe's pen and haven't been tried
 on a device:
 
-- Strokes follow the pen smoothly. Each move arrives as a `pan` gesture.
-- A quick flick draws a line, not a gap. It arrives as a `swipe`.
-- Your palm resting on the screen doesn't draw. KOReader 2026.07+ has palm
-  rejection; this draft doesn't do any of its own.
+- Pen strokes feel smooth, and short strokes (digits) draw from the first touch.
+- A resting palm never marks a box.
 - Tall sections fit on the screen. The notes area shrinks to fit, but
   very long tabs could run off the bottom.
 

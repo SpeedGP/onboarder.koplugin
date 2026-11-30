@@ -252,7 +252,59 @@ local function stampSymbol(tool)
     return tool and tool:match("^stamp:(.+)$")
 end
 
+---------------------------------------------------------------------------
+-- Direct pen input (ob/pen.lua). The box the pen lands in owns the stroke.
+---------------------------------------------------------------------------
+function InkBox:contains(x, y)
+    local d = self.dimen
+    return d.x ~= nil and x >= d.x and y >= d.y and x < d.x + d.w and y < d.y + d.h
+end
+
+-- Returns true if this contact will ink (pen or eraser), false for a stamp.
+function InkBox:penDown(x, y, erase)
+    local tool = self:tool()
+    local sym = stampSymbol(tool)
+    if sym and not erase then
+        self:stampAt({ x = x, y = y }, sym)
+        return false
+    end
+    self.pen_erase = erase or tool == "eraser"
+    if self.pen_erase then
+        self:eraseAt({ x = x, y = y })
+    else
+        self:startStroke({ x = x, y = y })
+    end
+    return true
+end
+
+function InkBox:penMove(x, y)
+    if not self.bb then return end
+    if not self:contains(x, y) then
+        -- left the box: end this piece; drawing resumes if the pen comes back
+        if self.cur then self:commit() end
+        return
+    end
+    if self.pen_erase then
+        self:eraseAt({ x = x, y = y })
+    elseif self.cur then
+        self:extendStroke({ x = x, y = y })
+    else
+        self:startStroke({ x = x, y = y })
+    end
+end
+
+function InkBox:penUp()
+    if not self.pen_erase and self.cur then self:commit() end
+    self.pen_erase = nil
+end
+
+-- Once the pen has been used, fingers and palms no longer write in boxes.
+function InkBox:fingerInkOff()
+    return self.view ~= nil and self.view.finger_ink_off == true
+end
+
 function InkBox:onInkTouch(_, ges)
+    if self:fingerInkOff() then return true end
     local tool = self:tool()
     if tool == "pen" then
         self:startStroke(ges.pos)
@@ -263,6 +315,7 @@ function InkBox:onInkTouch(_, ges)
 end
 
 function InkBox:onInkPan(_, ges)
+    if self:fingerInkOff() then return true end
     local tool = self:tool()
     if tool == "pen" then
         self:extendStroke(ges.pos)
@@ -274,6 +327,7 @@ end
 InkBox.onInkHoldPan = InkBox.onInkPan
 
 function InkBox:onInkRelease(_, ges)
+    if self:fingerInkOff() then return true end
     if self:tool() == "pen" then
         if ges and ges.pos then self:extendStroke(ges.pos) end
         self:commit()
@@ -283,6 +337,7 @@ end
 InkBox.onInkHoldRelease = InkBox.onInkRelease
 
 function InkBox:onInkTap(_, ges)
+    if self:fingerInkOff() then return true end
     local tool = self:tool()
     local sym = stampSymbol(tool)
     if sym then
@@ -304,6 +359,7 @@ local DIRS = {
 }
 
 function InkBox:onInkSwipe(_, ges)
+    if self:fingerInkOff() then return true end
     if self:tool() ~= "pen" then return true end
     local d = DIRS[ges.direction] or { 0, 0 }
     local dist = ges.distance or 0

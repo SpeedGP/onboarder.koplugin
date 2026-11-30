@@ -151,10 +151,14 @@ end
 
 function ClientList:openClient(slug)
     local client = Store.openClient(slug)
-    UIManager:show(ClientView:new{
+    self.view = ClientView:new{
         client = client,
-        on_close = function() self:rebuild() end,
-    })
+        on_close = function()
+            self.view = nil
+            if not self.locking then self:rebuild() end
+        end,
+    }
+    UIManager:show(self.view)
 end
 
 function ClientList:newClient()
@@ -203,8 +207,13 @@ function ClientList:confirmDelete(c)
 end
 
 function ClientList:onClose()
+    if self.view then
+        self.locking = true
+        self.view:onClose()
+    end
     Sync.lock()
     UIManager:close(self, "full")
+    if self.on_close then self.on_close() end
     return true
 end
 

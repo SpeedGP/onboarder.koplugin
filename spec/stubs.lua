@@ -1,4 +1,10 @@
-G_reader_settings = setmetatable({}, { __index = function() return function(_, k, default) return default end end })
+local _settings = {}
+G_reader_settings = setmetatable({
+  isTrue = function(_, k) return _settings[k] == true end,
+  nilOrTrue = function(_, k) return _settings[k] == nil or _settings[k] == true end,
+  saveSetting = function(_, k, v) _settings[k] = v end,
+  readSetting = function(_, k, d) if _settings[k] == nil then return d end return _settings[k] end,
+}, { __index = function() return function(_, k, default) return default end end })
 G_defaults = G_reader_settings
 -- KOReader environment for running Onboarder's screens off-device.
 -- Real: widget, containers, groups, spans, linewidget, geometry, gesturerange, event, size.
@@ -72,8 +78,15 @@ package.preload["device"] = function()
   function Screen:getHeight() return SH end
   function Screen:getSize() return { w = SW, h = SH } end
   function Screen:getDPI() return 300 end
-  return stubAll({ screen = Screen, hasKeys = function() return false end, hasKeyboard = function() return false end,
-    isTouchDevice = function() return true end, input = { group = {} } })
+  -- Kindle Scribe-like input: Wacom pen, KOReader 2026.07 stylus hook.
+  local input = { group = {}, wacom_protocol = true, dropped = 0 }
+  function input:registerStylusCallback(cb) self.stylus_callback = cb end
+  function input:unregisterStylusCallback() self.stylus_callback = nil end
+  input.gesture_detector = { getContact = function(_, key) return { key = key } end,
+    dropContact = function() input.dropped = input.dropped + 1 end }
+  return stubAll({ screen = Screen, input = input, hasKeys = function() return false end,
+    hasKeyboard = function() return false end, isTouchDevice = function() return true end,
+    isAndroid = function() return false end })
 end
 
 package.preload["ui/font"] = function() return { getFace = function(_, name, size) return { size = size or 20 } end } end
@@ -116,10 +129,11 @@ package.preload["ui/widget/imagewidget"] = function()
 end
 
 -- UIManager: records refreshes, runs nextTick work on demand.
-local UIM = { stack = {}, dirty = {}, ticks = {} }
-function UIM:show(w) table.insert(self.stack, w); if w.onShow then w:onShow() end end
+local UIM = { stack = {}, dirty = {}, ticks = {}, _window_stack = {} }
+function UIM:show(w) table.insert(self.stack, w); table.insert(self._window_stack, { widget = w }); if w.onShow then w:onShow() end end
 function UIM:close(w, refresh)
   for i = #self.stack, 1, -1 do if self.stack[i] == w then table.remove(self.stack, i) end end
+  for i = #self._window_stack, 1, -1 do if self._window_stack[i].widget == w then table.remove(self._window_stack, i) end end
   local Event = require("ui/event")
   if w.handleEvent then w:handleEvent(Event:new("CloseWidget")) end
 end

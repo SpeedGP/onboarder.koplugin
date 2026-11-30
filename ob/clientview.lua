@@ -29,6 +29,7 @@ local VerticalSpan = require("ui/widget/verticalspan")
 local Checklist = require("ob/checklist")
 local Export = require("ob/export")
 local InkBox = require("ob/inkbox")
+local Pen = require("ob/pen")
 local Status = require("ob/status")
 local Symbols = require("ob/symbols")
 local Sync = require("ob/sync")
@@ -54,6 +55,9 @@ function ClientView:init()
     self.history = {}
     self.boxes = {}
     self.stamp_size = Screen:scaleBySize(56)
+    self.pen = Pen.new(self)
+    self.pen:take() -- (again in onShow; taking twice is harmless)
+    self:updateFingerInk()
     local full = Geom:new{ x = 0, y = 0, w = self.sw, h = self.sh }
     self.ges_events = {
         ViewRelease = { GestureRange:new{ ges = "pan_release", range = full } },
@@ -120,7 +124,23 @@ end
 -- A full-screen widget must ask for its own refresh when it first shows,
 -- otherwise only the parts that later change appear (found on a real Kindle).
 function ClientView:onShow()
+    self.pen:take()
     UIManager:setDirty(self, "full")
+end
+
+-- With direct pen input on a reader where the pen has been used, only the pen
+-- writes in boxes; fingers and palms just tap buttons.
+function ClientView:updateFingerInk()
+    self.finger_ink_off = Pen.available() and Pen.seen()
+end
+
+-- The writing box under a screen point, if any.
+function ClientView:boxAt(x, y)
+    self:updateFingerInk()
+    for _, box in pairs(self.boxes) do
+        if box:contains(x, y) then return box end
+    end
+    return nil
 end
 
 function ClientView:paintTo(bb, x, y)
@@ -602,6 +622,7 @@ end
 ClientView.onViewHoldRelease = ClientView.onViewRelease
 
 function ClientView:onClose()
+    self.pen:release()
     self:commitActive()
     self:freeBoxes()
     UIManager:close(self, "full")
@@ -610,6 +631,7 @@ function ClientView:onClose()
 end
 
 function ClientView:onCloseWidget()
+    self.pen:release()
     self:freeBoxes()
 end
 

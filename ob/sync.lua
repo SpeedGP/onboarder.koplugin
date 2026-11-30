@@ -224,6 +224,12 @@ local function unlock(done)
     if state().data.wrapped then askPin(done) else askPassphrase(done) end
 end
 
+-- Opening Onboarder: once sync is set up, the PIN is needed to get in.
+function Sync.unlockToOpen(done)
+    if not Sync.isSetUp() or Sync.key then return done() end
+    unlock(done)
+end
+
 ---------------------------------------------------------------------------
 -- Setup
 ---------------------------------------------------------------------------

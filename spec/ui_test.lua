@@ -8,6 +8,15 @@ local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local Screen = require("device").screen
 
+-- A stand-in PIN pad that records what's shown (the real one needs a font renderer).
+TEST_pinpads = {}
+package.preload["ob/pinpad"] = function()
+  local P = {}
+  function P:new(o) o = o or {}; setmetatable(o, { __index = P }); table.insert(TEST_pinpads, o); return o end
+  function P:close() TEST_UIM:close(self) end
+  function P:setPrompt(t) self.prompt = t end
+  return P
+end
 local UI = require("ob/ui"); UI.plugin_dir = PLUGIN
 local ClientList = require("ob/clientlist")
 local ClientView = require("ob/clientview")
@@ -179,16 +188,121 @@ ges(view, "pan_release", b2.dimen.x + 60, b2.dimen.y + 25); paint(view)
 assert(c:inkCount(b1.key) == 1 and c:inkCount(b2.key) == 1, "cross-box stroke lost")
 print("cross-box strokes OK")
 
--- 8. Export, close, reopen
+-- 8. Direct pen input (Scribe stylus hook) with palm rejection
+local inp = require("device").input
+assert(inp.stylus_callback, "pen hook not registered by the client view")
+view:setPhase("walkthrough"); view:setTab("overview"); paint(view)
+local wt2 = Checklist.byPhase.walkthrough
+local function boxFor(id) return view.boxes[Status.fieldKey(Status.sectionKey(wt2, wt2.byId.overview, 1), { id = id })] end
+local function frame(slot, id, x, y, tool) return inp.stylus_callback(inp, { slot = slot, id = id, x = x, y = y, tool = tool, timev = 0 }) end
+local users = boxFor("users")
+local ux, uy = users.dimen.x + 30, users.dimen.y + 40
+local before = c:inkCount(users.key)
+-- a short, quick "1": down, two moves, up. The first frame must already ink.
+assert(frame(0, 7, ux, uy, 1) == true, "pen down not taken")
+assert(users.cur and #users.cur == 2, "pen down did not start a stroke immediately")
+frame(0, 7, ux + 2, uy + 20, 1); frame(0, 7, ux + 3, uy + 40, 1)
+assert(frame(0, -1, ux + 3, uy + 40, 1) == true)
+UIM:runTicks(); paint(view)
+assert(c:inkCount(users.key) == before + 1 and #c:loadInk(users.key).strokes[before + 1] == 6, "short pen stroke not saved whole")
+-- a palm resting on another box: swallowed, never inks, contact dropped from gestures
+local comp = boxFor("computers")
+local cb = c:inkCount(comp.key)
+assert(frame(1, 9, comp.dimen.x + 50, comp.dimen.y + 50, 2) == true, "palm not swallowed")
+frame(1, 9, comp.dimen.x + 80, comp.dimen.y + 60, 2); frame(1, -1, comp.dimen.x + 80, comp.dimen.y + 60, 2)
+assert(c:inkCount(comp.key) == cb and inp.dropped > 0, "palm inked or wasn't dropped")
+-- a finger on a box no longer inks once the pen has been used
+UIM:runTicks(); paint(view)
+assert(view.finger_ink_off, "finger ink not turned off after pen use")
+strokeIn(view, comp); paint(view)
+assert(c:inkCount(comp.key) == cb, "finger inked after pen use")
+-- the pen on a button is passed through as a tap
+local chip = chips(view, "Eraser")[1]
+assert(frame(0, 8, chip.dimen.x + 5, chip.dimen.y + 5, 1) == false, "pen on a button was swallowed")
+assert(frame(0, 8, chip.dimen.x + 6, chip.dimen.y + 6, 1) == false)
+frame(0, -1, chip.dimen.x + 6, chip.dimen.y + 6, 1)
+-- a stroke that leaves its box stays in it: two pieces, nothing outside
+local n0 = c:inkCount(users.key)
+frame(0, 10, ux, uy, 1); frame(0, 10, ux + 40, uy, 1)
+frame(0, 10, users.dimen.x + users.dimen.w + 50, uy, 1)    -- outside (over the next box)
+frame(0, 10, ux + 60, uy + 5, 1); frame(0, 10, ux + 80, uy + 5, 1)
+frame(0, -1, ux + 80, uy + 5, 1); UIM:runTicks(); paint(view)
+assert(c:inkCount(users.key) == n0 + 2, "stroke leaving the box not split, count " .. c:inkCount(users.key) - n0)
+assert(c:inkCount(comp.key) == cb, "stroke leaked into the next box")
+-- the eraser end (tool 2 on the pen's slot) erases
+local s1 = c:loadInk(users.key).strokes[1]
+local ex = users.dimen.x + users.inset + s1[1] * users.iw / users.data.w
+local ey = users.dimen.y + users.inset + s1[2] * users.ih / users.data.h
+local n1 = c:inkCount(users.key)
+frame(0, 11, ex, ey, 2); frame(0, -1, ex, ey, 2); UIM:runTicks(); paint(view)
+assert(c:inkCount(users.key) == n1 - 1, "eraser end did not erase")
+-- a dialog on top: the pen goes to the dialog, not the box beneath
+local dlg = { name = "dialog" }; UIM:show(dlg)
+local n2 = c:inkCount(users.key)
+assert(frame(0, 12, ux, uy, 1) == false, "pen under a dialog was swallowed")
+frame(0, 12, ux + 30, uy, 1); frame(0, -1, ux + 30, uy, 1)
+UIM:close(dlg); UIM:runTicks()
+assert(c:inkCount(users.key) == n2, "pen inked under a dialog")
+-- diagram stamp with the pen
+view:setTab("diagram"); paint(view)
+tapSymbol(view, "Switch")
+local cv = view.boxes[Status.pageKey(wt2, wt2.byId.diagram, view.page["walkthrough.diagram"] or 1)]
+local st0 = #c:loadInk(cv.key).stamps
+frame(0, 13, cv.dimen.x + 300, cv.dimen.y + 300, 1); frame(0, -1, cv.dimen.x + 300, cv.dimen.y + 300, 1)
+UIM:runTicks(); paint(view)
+assert(#c:loadInk(cv.key).stamps == st0 + 1 and view.tool == "pen", "pen stamp failed")
+print("pen input + palm rejection OK")
+
+-- 9. Export, close, reopen
 local Export = require("ob/export")
 local dir = Export.run(c)
 assert(io.open(dir .. "/summary.md") and io.open(dir .. "/data.json") and io.open(dir .. "/wavemark.png"), "export files missing")
 tapChip(view, "‹ Clients")
 assert(UIM:top() == list, "did not return to list")
+assert(inp.stylus_callback == nil, "pen hook not released on close")
 paint(list)
 local v2 = ClientView:new{ client = Store.openClient(c.slug) }; UIM:show(v2); paint(v2)
 print("export, close, reopen OK")
 
 local fulls = 0
 for _, dd in ipairs(UIM.dirty) do if dd.kind == "full" or dd.kind == "flashui" then fulls = fulls + 1 end end
+-- 10. PIN on open and lock on sleep (main.lua + sync)
+UIM:close(v2)
+local Sync = require("ob/sync")
+local keys = require("ob/keys")
+keys.unwrapWithPin = function(wrapped, pin) if pin == "246810" then return "MASTERKEY" end end
+local Onboarder = dofile(PLUGIN .. "/main.lua")
+local plugin = Onboarder:new{ ui = { menu = { registerToMainMenu = function() end } }, path = PLUGIN }
+-- not set up yet: opens straight away
+plugin:onOnboarderOpen(); UIM:runTicks()
+assert(plugin.list and UIM:top() == plugin.list, "list didn't open before sync setup")
+plugin:onSuspend()
+assert(plugin.list == nil, "sleep didn't close the list")
+-- set up: opening needs the PIN
+local LuaSettings = require("luasettings")
+local st = LuaSettings:open(Store.root .. "/sync.lua")
+st.data.config = { owner = "o", repo = "r", folder = "onboarder" }
+st.data.token_env = { v = 1 }; st.data.keyinfo = { v = 1 }; st.data.wrapped = { v = 1 }; st:flush()
+assert(Sync.isSetUp())
+local stack_before = #UIM.stack
+plugin:onOnboarderOpen(); UIM:runTicks()
+assert(plugin.list == nil, "list opened without a PIN")
+local pad = TEST_pinpads[#TEST_pinpads]
+assert(pad and pad.on_submit, "no PIN pad shown on open")
+UIM:show(pad)
+assert(pad.on_submit("111111", pad) ~= nil and plugin.list == nil, "wrong PIN let you in")
+pad.on_submit("246810", pad); UIM:runTicks()
+assert(plugin.list and Sync.key == "MASTERKEY", "right PIN didn't open the list")
+-- open a client, then sleep: everything closes, key forgotten, pen released
+plugin.list:openClient(c.slug); UIM:runTicks()
+assert(inp.stylus_callback ~= nil, "pen not taken")
+plugin:onSuspend(); UIM:runTicks()
+assert(plugin.list == nil and Sync.key == nil and inp.stylus_callback == nil, "sleep didn't lock everything")
+for _, w in ipairs(UIM.stack) do assert(not w.client and w ~= pad, "a screen stayed open after sleep") end
+-- and opening again asks again
+local pads = #TEST_pinpads
+plugin:onOnboarderOpen()
+assert(#TEST_pinpads == pads + 1 and plugin.list == nil, "reopening didn't ask for the PIN")
+print("PIN on open, lock on sleep OK")
+
 print(("ALL PASSED: %d paints, %d refresh requests (%d flashing)"):format(steps, #UIM.dirty, fulls))

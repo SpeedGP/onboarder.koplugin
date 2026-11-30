@@ -18,6 +18,8 @@ require("ob/checklist")
 require("ob/store")
 require("ob/status")
 require("ob/widgets")
+require("ob/stylus")
+require("ob/pen")
 require("ob/inkbox")
 require("ob/export")
 require("ob/b64")
@@ -63,14 +65,32 @@ function Onboarder:addToMainMenu(menu_items)
     }
 end
 
--- Forget the unlocked sync key whenever the Kindle sleeps. (The PIN pad
--- closes itself on suspend; no decrypted data is ever shown on screen.)
-function Onboarder:onSuspend()
+-- Sleeping locks Onboarder: the open screens close, the key is forgotten and
+-- the screen is repainted so no client details stay on the e-ink display.
+-- Opening it again asks for the PIN (once sync is set up).
+function Onboarder:lock()
+    local list = self.list
+    self.list = nil
+    if list then list:onClose() end
     Sync.lock()
 end
 
+function Onboarder:onSuspend()
+    if self.list then
+        self:lock()
+        UIManager:forceRePaint()
+    else
+        Sync.lock()
+    end
+end
+
 function Onboarder:onOnboarderOpen()
-    UIManager:show(ClientList:new{})
+    if self.list then return true end
+    Sync.unlockToOpen(function()
+        if self.list then return end
+        self.list = ClientList:new{ on_close = function() self.list = nil end }
+        UIManager:show(self.list)
+    end)
     return true
 end
 
